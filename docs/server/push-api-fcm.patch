@@ -1,0 +1,952 @@
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 739e5da..57f1461 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -19,9 +19,12 @@ services:
+       APNS_TEAM_ID: ${APNS_TEAM_ID:-}
+       APNS_KEY_FILE: ${APNS_KEY_FILE:-/run/apns/AuthKey.p8}
+       APNS_BUNDLE_ID: ${APNS_BUNDLE_ID:-ch.rolfwalker.wetter}
++      # Android push (FCM). Fehlt die Datei, ist Android-Push aus. Dienstkonto-JSON als ./fcm/service-account.json neben diese Datei legen.
++      FCM_SERVICE_ACCOUNT: ${FCM_SERVICE_ACCOUNT:-/run/fcm/service-account.json}
+     volumes:
+       - weather-data:/data
+       - ./apns:/run/apns:ro
++      - ./fcm:/run/fcm:ro
+     restart: unless-stopped
+ 
+ volumes:
+diff --git a/push-api/migrations/010_fcm_devices.sql b/push-api/migrations/010_fcm_devices.sql
+new file mode 100644
+index 0000000..f965277
+--- /dev/null
++++ b/push-api/migrations/010_fcm_devices.sql
+@@ -0,0 +1,14 @@
++-- 010: native Android app devices (Firebase Cloud Messaging), same shape as apns_devices
++CREATE TABLE IF NOT EXISTS fcm_devices (
++	token TEXT PRIMARY KEY,
++	client_id TEXT NOT NULL,
++	app_id TEXT,
++	created_at TEXT NOT NULL DEFAULT (datetime('now')),
++	updated_at TEXT NOT NULL DEFAULT (datetime('now')),
++	last_success_at TEXT,
++	last_error TEXT,
++	last_error_at TEXT,
++	failures INTEGER NOT NULL DEFAULT 0
++);
++
++CREATE INDEX IF NOT EXISTS idx_fcm_devices_client ON fcm_devices(client_id);
+diff --git a/push-api/schema.sql b/push-api/schema.sql
+index b0d29de..fa755ab 100644
+--- a/push-api/schema.sql
++++ b/push-api/schema.sql
+@@ -83,6 +83,20 @@ CREATE TABLE IF NOT EXISTS apns_devices (
+ 
+ CREATE INDEX IF NOT EXISTS idx_apns_devices_client ON apns_devices(client_id);
+ 
++CREATE TABLE IF NOT EXISTS fcm_devices (
++	token TEXT PRIMARY KEY,
++	client_id TEXT NOT NULL,
++	app_id TEXT,
++	created_at TEXT NOT NULL DEFAULT (datetime('now')),
++	updated_at TEXT NOT NULL DEFAULT (datetime('now')),
++	last_success_at TEXT,
++	last_error TEXT,
++	last_error_at TEXT,
++	failures INTEGER NOT NULL DEFAULT 0
++);
++
++CREATE INDEX IF NOT EXISTS idx_fcm_devices_client ON fcm_devices(client_id);
++
+ CREATE TABLE IF NOT EXISTS live_activity_tokens (
+ 	client_id TEXT NOT NULL,
+ 	kind TEXT NOT NULL,
+diff --git a/push-api/src/db.js b/push-api/src/db.js
+index a9e4760..95e51a5 100644
+--- a/push-api/src/db.js
++++ b/push-api/src/db.js
+@@ -199,6 +199,72 @@ export function listApnsRecipients(db) {
+ 	).all();
+ }
+ 
++// --- Android devices (Firebase Cloud Messaging) ---------------------------------------------------
++
++export function upsertFcmDevice(db, payload) {
++	db.prepare(
++		`
++		INSERT INTO fcm_devices (token, client_id, app_id, updated_at)
++		VALUES (@token, @client_id, @app_id, datetime('now'))
++		ON CONFLICT(token) DO UPDATE SET
++			client_id = excluded.client_id,
++			app_id = excluded.app_id,
++			updated_at = datetime('now')
++	`
++	).run(payload);
++}
++
++export function deleteFcmDevice(db, token, clientId) {
++	if (clientId) {
++		return db.prepare('DELETE FROM fcm_devices WHERE token = ? AND client_id = ?').run(token, clientId);
++	}
++	return db.prepare('DELETE FROM fcm_devices WHERE token = ?').run(token);
++}
++
++export function getFcmDevice(db, token) {
++	return db.prepare(`SELECT *, 'fcm' AS kind FROM fcm_devices WHERE token = ?`).get(token);
++}
++
++export function listFcmDevices(db) {
++	return db.prepare(`SELECT *, 'fcm' AS kind FROM fcm_devices`).all();
++}
++
++/** Outcome of the last Android delivery, shown as «Gerät prüfen» in the app. */
++export function recordFcmDelivery(db, token, { ok, error }) {
++	if (ok) {
++		db.prepare(
++			`UPDATE fcm_devices SET last_success_at = datetime('now'), failures = 0 WHERE token = ?`
++		).run(token);
++		return;
++	}
++	db.prepare(
++		`UPDATE fcm_devices
++		SET last_error = ?, last_error_at = datetime('now'), failures = failures + 1
++		WHERE token = ?`
++	).run(String(error || 'Zustellung fehlgeschlagen').slice(0, 240), token);
++}
++
++/** Same shape as listRecipients, for Android devices; `kind` routes delivery in sendPush. */
++export function listFcmRecipients(db) {
++	return db.prepare(
++		`
++		SELECT
++			'fcm' AS kind, d.token, d.client_id,
++			COALESCE(p.rain_soon, 0) AS rain_soon,
++			COALESCE(p.warnings, 0) AS warnings,
++			COALESCE(p.frost, 0) AS frost,
++			COALESCE(p.uv, 0) AS uv,
++			COALESCE(p.air, 0) AS air,
++			COALESCE(p.daily_brief, 0) AS daily_brief,
++			COALESCE(p.forecast_change, 0) AS forecast_change,
++			COALESCE(p.pollen, 0) AS pollen,
++			p.latitude, p.longitude, p.place_name, p.timezone
++		FROM fcm_devices d
++		LEFT JOIN notification_preferences p ON p.client_id = d.client_id
++	`
++	).all();
++}
++
+ export function getForecastSnapshot(db, clientId, locationKey) {
+ 	const row = db
+ 		.prepare(
+diff --git a/push-api/src/fcm.js b/push-api/src/fcm.js
+new file mode 100644
+index 0000000..47d744b
+--- /dev/null
++++ b/push-api/src/fcm.js
+@@ -0,0 +1,155 @@
++import crypto from 'node:crypto';
++import fs from 'node:fs';
++
++/**
++ * Firebase Cloud Messaging (HTTP v1) for the native Android app.
++ *
++ * Configuration: FCM_SERVICE_ACCOUNT = path to the service account JSON of the Firebase project
++ * (Projekteinstellungen → Dienstkonten → «Neuen privaten Schlüssel generieren»). Without it FCM is off.
++ * The OAuth2 access token comes from a self-signed JWT (RS256, node:crypto); no Google SDK needed.
++ */
++
++export const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
++const DEFAULT_TOKEN_URI = 'https://oauth2.googleapis.com/token';
++const DEFAULT_ENDPOINT = 'https://fcm.googleapis.com';
++/** Renew the access token this long before Google lets it expire. */
++const TOKEN_MARGIN_MS = 5 * 60 * 1000;
++const TIMEOUT_MS = 10_000;
++
++/** Service account settings from the environment; null when FCM_SERVICE_ACCOUNT is not set. Throws on a broken file. */
++export function fcmConfig(env = process.env) {
++	const file = env.FCM_SERVICE_ACCOUNT;
++	if (!file) return null;
++	if (!fs.existsSync(file)) throw new Error(`Dienstkonto-Datei fehlt: ${file}`);
++	const account = JSON.parse(fs.readFileSync(file, 'utf8'));
++	if (!account.project_id || !account.client_email || !account.private_key) {
++		throw new Error('Dienstkonto-Datei unvollständig (project_id, client_email, private_key)');
++	}
++	return {
++		transport: 'fcm',
++		projectId: account.project_id,
++		clientEmail: account.client_email,
++		tokenUri: account.token_uri || DEFAULT_TOKEN_URI,
++		// Only for tests against a local stand-in; production always talks to Google.
++		endpoint: (env.FCM_ENDPOINT || DEFAULT_ENDPOINT).replace(/\/+$/, ''),
++		key: crypto.createPrivateKey(String(account.private_key).replace(/\\n/g, '\n'))
++	};
++}
++
++/** Signed JWT assertion for Google's token endpoint (valid one hour). */
++export function buildJwt(config, now = Date.now()) {
++	const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
++	const iat = Math.floor(now / 1000);
++	const unsigned = `${encode({ alg: 'RS256', typ: 'JWT' })}.${encode({
++		iss: config.clientEmail,
++		scope: FCM_SCOPE,
++		aud: config.tokenUri,
++		iat,
++		exp: iat + 3600
++	})}`;
++	const signature = crypto.sign('sha256', Buffer.from(unsigned), config.key).toString('base64url');
++	return `${unsigned}.${signature}`;
++}
++
++const tokenCache = new WeakMap();
++
++/** Forget the cached access token (after a 401, and in tests). */
++export function resetFcmToken(config) {
++	tokenCache.delete(config);
++}
++
++/** OAuth2 access token, cached per config until shortly before it expires. */
++export async function accessToken(config, fetchImpl = fetch, now = Date.now()) {
++	const cached = tokenCache.get(config);
++	if (cached && now < cached.expiresAt - TOKEN_MARGIN_MS) return cached.value;
++	const response = await fetchImpl(config.tokenUri, {
++		method: 'POST',
++		headers: { 'content-type': 'application/x-www-form-urlencoded' },
++		body: new URLSearchParams({
++			grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
++			assertion: buildJwt(config, now)
++		}).toString(),
++		signal: AbortSignal.timeout(TIMEOUT_MS)
++	});
++	const data = await response.json().catch(() => ({}));
++	if (!response.ok || !data.access_token) {
++		throw new Error(`Google-Anmeldung fehlgeschlagen: ${response.status} ${data.error_description || data.error || ''}`.trim());
++	}
++	tokenCache.set(config, {
++		value: data.access_token,
++		expiresAt: now + Number(data.expires_in || 3600) * 1000
++	});
++	return data.access_token;
++}
++
++/**
++ * FCM v1 message: data only (no `notification` block), so the app builds the notification itself.
++ * `payload` is the object from send.js noticePayload().
++ */
++export function fcmMessage(token, payload) {
++	const android = {
++		priority: payload.urgency === 'high' ? 'HIGH' : 'NORMAL',
++		ttl: `${Math.max(0, Math.round(Number.isFinite(payload.ttl) ? payload.ttl : 3600))}s`
++	};
++	if (payload.category) android.collapse_key = String(payload.category);
++	return {
++		message: {
++			token,
++			android,
++			data: { payload: JSON.stringify(payload) }
++		}
++	};
++}
++
++/** Google's error body as `{ status, reason, message }`; reason is the FCM error code (UNREGISTERED, …). */
++function parseError(status, text) {
++	let error = {};
++	try {
++		error = JSON.parse(text || '{}').error || {};
++	} catch {
++		/* not JSON */
++	}
++	const detail = (error.details || []).find((item) => item?.errorCode);
++	return {
++		reason: detail?.errorCode || error.status || String(status),
++		message: String(error.message || text || '').trim().slice(0, 160)
++	};
++}
++
++/** Sends one data message. Result: `{ ok, status, reason, message }`; never throws. */
++export async function sendFcm(config, token, payload, fetchImpl = fetch) {
++	const url = `${config.endpoint || DEFAULT_ENDPOINT}/v1/projects/${encodeURIComponent(config.projectId)}/messages:send`;
++	const body = JSON.stringify(fcmMessage(token, payload));
++	for (let attempt = 0; attempt < 2; attempt += 1) {
++		let response;
++		try {
++			response = await fetchImpl(url, {
++				method: 'POST',
++				headers: {
++					authorization: `Bearer ${await accessToken(config, fetchImpl)}`,
++					'content-type': 'application/json'
++				},
++				body,
++				signal: AbortSignal.timeout(TIMEOUT_MS)
++			});
++		} catch (error) {
++			return { ok: false, status: 0, reason: error.message, message: '' };
++		}
++		if (response.ok) return { ok: true, status: response.status, reason: '', message: '' };
++		const text = await response.text().catch(() => '');
++		// An access token revoked or expired early: fetch a new one once.
++		if (response.status === 401 && attempt === 0) {
++			resetFcmToken(config);
++			continue;
++		}
++		return { ok: false, status: response.status, ...parseError(response.status, text) };
++	}
++	return { ok: false, status: 401, reason: 'UNAUTHENTICATED', message: '' };
++}
++
++/** Google says the token will never work again (app removed, token rotated, not an FCM token). */
++export function isDeadFcmToken(result) {
++	if (result.reason === 'UNREGISTERED') return true;
++	if (result.status === 404 && result.reason === 'NOT_FOUND') return true;
++	return result.status === 400 && result.reason === 'INVALID_ARGUMENT' && /token/i.test(result.message || '');
++}
+diff --git a/push-api/src/index.js b/push-api/src/index.js
+index adc326e..2563241 100644
+--- a/push-api/src/index.js
++++ b/push-api/src/index.js
+@@ -4,21 +4,25 @@ import { fetchMeteoalarm } from './alerts.js';
+ import { fetchAvalanche } from './avalanche.js';
+ import {
+ 	deleteApnsDevice,
++	deleteFcmDevice,
+ 	deleteLiveActivityToken,
+ 	deleteSubscription,
+ 	getApnsDevice,
++	getFcmDevice,
+ 	getPreferences,
+ 	getSubscription,
+ 	listApnsDevices,
++	listFcmDevices,
+ 	listSubscriptions,
+ 	openDb,
+ 	replaceLiveActivityStartTokens,
+ 	upsertApnsDevice,
++	upsertFcmDevice,
+ 	upsertLiveActivityToken,
+ 	upsertPreferences,
+ 	upsertSubscription
+ } from './db.js';
+-import { canTriggerManualSend, getApns, noticePayload, sendPush } from './send.js';
++import { canTriggerManualSend, getApns, getFcm, noticePayload, sendPush } from './send.js';
+ import { testNotice } from './weather.js';
+ import { ensureWebPushConfigured } from './vapid.js';
+ import { startPushWorker, weatherForClient } from './worker.js';
+@@ -31,6 +35,7 @@ const db = openDb();
+ const vapid = ensureWebPushConfigured(db);
+ const sendingEnabled = process.env.PUSH_SEND_ENABLED !== 'false' && Boolean(vapid);
+ const apns = getApns();
++const fcm = getFcm();
+ 
+ const app = express();
+ app.disable('x-powered-by');
+@@ -53,6 +58,8 @@ app.get('/v1/status', (_req, res) => {
+ 		apnsTransport: apns?.transport ?? null,
+ 		// ActivityKit pushes need the real APNs transport (the simulator path cannot deliver them).
+ 		liveActivities: apns?.transport === 'apns',
++		// Android app: whether this server has a Firebase service account (FCM).
++		hasFcm: Boolean(fcm),
+ 		message: sendingEnabled
+ 			? 'Versand eingeschaltet — der Worker prüft Kategorien periodisch.'
+ 			: 'Versand aus. Subscriptions und Prefs werden gespeichert.'
+@@ -266,6 +273,90 @@ app.post('/v1/apns-devices/test', async (req, res) => {
+ 	res.json({ ok: true });
+ });
+ 
++/** Native Android app: FCM registration token for a client, optionally with prefs and place. */
++const isFcmToken = (token) => /^[A-Za-z0-9_:\-]{20,4096}$/.test(token);
++
++app.post('/v1/fcm-devices', (req, res) => {
++	const token = String(req.body?.token || '');
++	const clientId = String(req.body?.clientId || '').slice(0, 80);
++	if (!isFcmToken(token) || !clientId) {
++		return res.status(400).json({ error: 'Ungültiges Geräte-Token' });
++	}
++	upsertFcmDevice(db, {
++		token,
++		client_id: clientId,
++		app_id: String(req.body?.appId || '').slice(0, 120) || null
++	});
++	if (req.body?.preferences || req.body?.place) {
++		savePrefs(clientId, req.body.preferences || {}, req.body.place);
++	}
++	res.json({ ok: true, hasFcm: Boolean(fcm) });
++});
++
++app.delete('/v1/fcm-devices', (req, res) => {
++	const token = String(req.body?.token || '');
++	const clientId = String(req.body?.clientId || '');
++	if (!token) return res.status(400).json({ error: 'token fehlt' });
++	deleteFcmDevice(db, token, clientId || undefined);
++	res.json({ ok: true });
++});
++
++/** Whether the server knows this Android phone and how the last delivery went («Gerät prüfen» in the app). */
++app.post('/v1/fcm-devices/status', (req, res) => {
++	const token = String(req.body?.token || '');
++	const clientId = String(req.body?.clientId || '');
++	if (!token) return res.status(400).json({ error: 'token fehlt' });
++	const row = getFcmDevice(db, token);
++	if (!row || (clientId && row.client_id !== clientId)) return res.json({ registered: false });
++	const prefs = getPreferences(db, row.client_id);
++	res.json({
++		registered: true,
++		lastSuccessAt: row.last_success_at ? `${row.last_success_at.replace(' ', 'T')}Z` : null,
++		lastError: row.failures ? row.last_error : null,
++		lastErrorAt: row.failures && row.last_error_at ? `${row.last_error_at.replace(' ', 'T')}Z` : null,
++		failures: row.failures || 0,
++		placeName: prefs?.place_name || null
++	});
++});
++
++/** «Testmitteilung» for the Android phone: only to the caller's own device, at most every 30 s. */
++app.post('/v1/fcm-devices/test', async (req, res) => {
++	const token = String(req.body?.token || '');
++	const clientId = String(req.body?.clientId || '');
++	const row = token ? getFcmDevice(db, token) : null;
++	if (!row || row.client_id !== clientId) {
++		return res.status(404).json({ error: 'Dieses Gerät ist nicht angemeldet' });
++	}
++	if (!sendingEnabled) return res.status(403).json({ error: 'Versand ist auf dem Server ausgeschaltet' });
++	const last = lastTestAt.get(token) || 0;
++	if (Date.now() - last < 30_000) {
++		return res.status(429).json({ error: 'Bitte kurz warten', hint: 'Höchstens eine Testmitteilung pro 30 Sekunden.' });
++	}
++	lastTestAt.set(token, Date.now());
++
++	const prefs = getPreferences(db, clientId);
++	let notice = {
++		category: 'test',
++		title: '✅ Mitteilungen aktiv',
++		body: 'Dieses Gerät empfängt Wetter-Meldungen.\nOrt wählen, dann kommen Regen, Warnungen & Co. mit Details.',
++		url: '/#einstellungen',
++		ttl: 600
++	};
++	if (Number.isFinite(prefs?.latitude) && Number.isFinite(prefs?.longitude)) {
++		try {
++			const { weather } = await weatherForClient(prefs);
++			notice = testNotice(weather, prefs);
++		} catch {
++			/* plain sample */
++		}
++	}
++	const result = await sendPush(db, row, noticePayload(notice));
++	if (!result.ok) {
++		return res.status(502).json({ error: `Push-Dienst lehnt ab: ${result.reason || result.status}` });
++	}
++	res.json({ ok: true });
++});
++
+ const LIVE_KINDS = new Set(['rain', 'warning']);
+ 
+ function livePlace(place) {
+@@ -406,7 +497,7 @@ app.post('/v1/send', async (req, res) => {
+ 	const title = String(req.body?.title || 'Wetter');
+ 	const body = String(req.body?.body || 'Neue Wetterinfo');
+ 	const url = String(req.body?.url || '/');
+-	const results = await broadcast([...listSubscriptions(db), ...listApnsDevices(db)], { title, body, url });
++	const results = await broadcast([...listSubscriptions(db), ...listApnsDevices(db), ...listFcmDevices(db)], { title, body, url });
+ 	res.json({ sent: results.filter((item) => item.ok).length, results });
+ });
+ 
+@@ -419,7 +510,7 @@ app.post('/v1/send-test', async (req, res) => {
+ 		});
+ 	}
+ 	const clientId = req.body?.clientId ? String(req.body.clientId).slice(0, 80) : '';
+-	const rows = [...listSubscriptions(db), ...listApnsDevices(db)].filter(
++	const rows = [...listSubscriptions(db), ...listApnsDevices(db), ...listFcmDevices(db)].filter(
+ 		(row) => !clientId || row.client_id === clientId
+ 	);
+ 	if (!rows.length) {
+@@ -460,6 +551,7 @@ app.listen(PORT, HOST, () => {
+ 		console.warn('Web-Push nicht bereit — VAPID-Schlüssel fehlen.');
+ 	}
+ 	console.log(`weather push api on ${HOST}:${PORT} (send=${sendingEnabled ? 'on' : 'off'})`);
++	console.log(fcm ? `Android-Push aktiv (FCM, Projekt ${fcm.projectId}).` : 'Android-Push aus — FCM_SERVICE_ACCOUNT fehlt oder ist ungültig.');
+ 	console.log(apns ? `iOS-Push aktiv (${apns.transport}, ${apns.bundleId}).` : 'iOS-Push aus — APNS_KEY_ID/APNS_TEAM_ID/APNS_KEY fehlen.');
+ 	startPushWorker(db, {
+ 		enabled: sendingEnabled,
+diff --git a/push-api/src/send.js b/push-api/src/send.js
+index 05e8c09..00abbd9 100644
+--- a/push-api/src/send.js
++++ b/push-api/src/send.js
+@@ -1,11 +1,14 @@
+ import webpush from 'web-push';
+ import { alertOptions, alertPayload, apnsConfig, isDeadToken, sendApns } from './apns.js';
++import { fcmConfig, isDeadFcmToken, sendFcm } from './fcm.js';
+ import {
+ 	deleteApnsDevice,
++	deleteFcmDevice,
+ 	deleteLiveActivityTokenValue,
+ 	deleteSubscription,
+ 	recordApnsDelivery,
+ 	recordDelivery,
++	recordFcmDelivery,
+ 	setApnsEnvironment,
+ 	setLiveActivityEnvironment
+ } from './db.js';
+@@ -25,6 +28,36 @@ export function getApns() {
+ 	return apns;
+ }
+ 
++let fcm;
++
++/** FCM settings from FCM_SERVICE_ACCOUNT; null when the server has no Firebase service account (no Android push). */
++export function getFcm() {
++	if (fcm === undefined) {
++		try {
++			fcm = fcmConfig();
++		} catch (error) {
++			console.warn('FCM-Dienstkonto ungültig:', error.message);
++			fcm = null;
++		}
++	}
++	return fcm;
++}
++
++/** Android: data message with the whole notice payload; the app draws the notification itself. */
++async function sendFcmAlert(db, row, payload) {
++	const config = getFcm();
++	if (!config) return { token: row.token, ok: false, status: 0, reason: 'FCM nicht konfiguriert' };
++	const result = await sendFcm(config, row.token, payload);
++	const reason = result.ok ? '' : [result.status || '', result.reason].filter(Boolean).join(' ');
++	if (!result.ok && isDeadFcmToken(result)) {
++		deleteFcmDevice(db, row.token);
++	} else {
++		recordFcmDelivery(db, row.token, result.ok ? { ok: true } : { ok: false, error: reason });
++	}
++	if (!result.ok) console.warn('fcm push failed', reason, result.message || '');
++	return { token: row.token, ok: result.ok, status: result.status, reason: result.ok ? '' : result.reason };
++}
++
+ async function sendApnsAlert(db, row, payload) {
+ 	const config = getApns();
+ 	if (!config) return { token: row.token, ok: false, status: 0, reason: 'APNs nicht konfiguriert' };
+@@ -95,9 +128,10 @@ function describePushError(error) {
+ 	return status ? `${status} ${reason}` : reason;
+ }
+ 
+-/** Delivers one notification to one channel: a web subscription or (kind 'apns') an iPhone. */
++/** Delivers one notification to one channel: a web subscription, (kind 'apns') an iPhone or (kind 'fcm') an Android phone. */
+ export async function sendPush(db, row, payload) {
+ 	if (row.kind === 'apns') return sendApnsAlert(db, row, payload);
++	if (row.kind === 'fcm') return sendFcmAlert(db, row, payload);
+ 	const { ios: _ios, ...webPayload } = payload;
+ 	try {
+ 		await webpush.sendNotification(
+diff --git a/push-api/src/worker.js b/push-api/src/worker.js
+index 2182f54..4e2a610 100644
+--- a/push-api/src/worker.js
++++ b/push-api/src/worker.js
+@@ -2,6 +2,7 @@ import { fetchMeteoalarm } from './alerts.js';
+ import {
+ 	getForecastSnapshot,
+ 	listApnsRecipients,
++	listFcmRecipients,
+ 	listRecipients,
+ 	pruneForecastSnapshots,
+ 	pruneSendLog,
+@@ -49,13 +50,13 @@ async function weatherFor(lat, lon, hints = {}) {
+ }
+ 
+ /**
+- * One entry per client: preferences plus every device it can be reached on (browsers, iPhones).
++ * One entry per client: preferences plus every device it can be reached on (browsers, iPhones, Android).
+  * Rules, snapshots and cooldowns are per client, so a user with web and iOS gets each notice
+  * on both and the forecast-change diff is not consumed by the first device.
+  */
+ function recipientsByClient(db) {
+ 	const groups = new Map();
+-	for (const row of [...listRecipients(db), ...listApnsRecipients(db)]) {
++	for (const row of [...listRecipients(db), ...listApnsRecipients(db), ...listFcmRecipients(db)]) {
+ 		const group = groups.get(row.client_id);
+ 		if (group) group.channels.push(row);
+ 		else groups.set(row.client_id, { row, channels: [row] });
+diff --git a/push-api/test/fcm-endpoints.test.mjs b/push-api/test/fcm-endpoints.test.mjs
+new file mode 100644
+index 0000000..0d1f073
+--- /dev/null
++++ b/push-api/test/fcm-endpoints.test.mjs
+@@ -0,0 +1,200 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import crypto from 'node:crypto';
++import fs from 'node:fs';
++import http from 'node:http';
++import net from 'node:net';
++import os from 'node:os';
++import path from 'node:path';
++import { after, before, test } from 'node:test';
++import { fileURLToPath } from 'node:url';
++import { listFcmRecipients, openDb, upsertFcmDevice, upsertPreferences } from '../src/db.js';
++import { prefsAll } from './fixtures.mjs';
++
++/**
++ * Starts the real server against a temp database and a local stand-in for Google (token endpoint and FCM),
++ * so registration → test push → delivery bookkeeping → dead-token cleanup runs offline.
++ */
++const here = path.dirname(fileURLToPath(import.meta.url));
++const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'push-fcm-'));
++const token = `fcm-${'Ab3_:x-'.repeat(20)}`;
++const google = { messages: [], queue: [] };
++let googleServer;
++let server;
++let base;
++
++async function freePort() {
++	return new Promise((resolve) => {
++		const probe = net.createServer().listen(0, '127.0.0.1', () => {
++			const { port } = probe.address();
++			probe.close(() => resolve(port));
++		});
++	});
++}
++
++before(async () => {
++	const googlePort = await freePort();
++	googleServer = http
++		.createServer((req, res) => {
++			let body = '';
++			req.on('data', (chunk) => (body += chunk));
++			req.on('end', () => {
++				res.setHeader('content-type', 'application/json');
++				if (req.url === '/token') {
++					res.end(JSON.stringify({ access_token: 'test-access', expires_in: 3600 }));
++					return;
++				}
++				google.messages.push({ url: req.url, authorization: req.headers.authorization, body: JSON.parse(body) });
++				const next = google.queue.shift() ?? { status: 200, body: { name: 'projects/multiple-c08d8/messages/1' } };
++				res.statusCode = next.status;
++				res.end(JSON.stringify(next.body));
++			});
++		})
++		.listen(googlePort, '127.0.0.1');
++
++	const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
++	const account = path.join(sandbox, 'service-account.json');
++	fs.writeFileSync(
++		account,
++		JSON.stringify({
++			project_id: 'multiple-c08d8',
++			client_email: 'push@multiple-c08d8.iam.gserviceaccount.com',
++			private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
++			token_uri: `http://127.0.0.1:${googlePort}/token`
++		})
++	);
++
++	const port = await freePort();
++	base = `http://127.0.0.1:${port}`;
++	server = spawn(process.execPath, [path.join(here, '..', 'src', 'index.js')], {
++		env: {
++			...process.env,
++			PORT: String(port),
++			HOST: '127.0.0.1',
++			SQLITE_PATH: path.join(sandbox, 'push.db'),
++			FCM_SERVICE_ACCOUNT: account,
++			FCM_ENDPOINT: `http://127.0.0.1:${googlePort}`,
++			APNS_KEY_ID: '',
++			APNS_TRANSPORT: '',
++			PUSH_POLL_MS: '3600000',
++			LIVE_ACTIVITY_POLL_MS: '3600000'
++		},
++		stdio: ['ignore', 'pipe', 'inherit']
++	});
++	await new Promise((resolve, reject) => {
++		server.stdout.on('data', (chunk) => String(chunk).includes('weather push api on') && resolve());
++		server.on('exit', (code) => reject(new Error(`server exited ${code}`)));
++		setTimeout(() => reject(new Error('server did not start')), 15000);
++	});
++});
++
++after(() => {
++	server?.kill();
++	googleServer?.close();
++});
++
++const call = async (method, route, body) => {
++	const response = await fetch(base + route, {
++		method,
++		headers: { 'content-type': 'application/json' },
++		body: body ? JSON.stringify(body) : undefined
++	});
++	return { status: response.status, body: await response.json() };
++};
++
++test('status reports hasFcm', async () => {
++	const { body } = await call('GET', '/v1/status');
++	assert.equal(body.hasFcm, true);
++	assert.equal(body.hasApns, false);
++});
++
++test('registration validates, stores prefs and place, and can be removed', async () => {
++	assert.equal((await call('POST', '/v1/fcm-devices', { token: 'kurz', clientId: 'a1' })).status, 400);
++	assert.equal((await call('POST', '/v1/fcm-devices', { token })).status, 400);
++	const other = `other-${token}`;
++	const saved = await call('POST', '/v1/fcm-devices', {
++		token: other,
++		clientId: 'a2',
++		appId: 'ch.rolfwalker.wetter',
++		preferences: { rainSoon: true, warnings: true },
++		place: { latitude: 47.37, longitude: 8.54, name: 'Zürich', timezone: 'Europe/Zurich' }
++	});
++	assert.deepEqual(saved.body, { ok: true, hasFcm: true });
++	const status = (await call('POST', '/v1/fcm-devices/status', { token: other, clientId: 'a2' })).body;
++	assert.equal(status.registered, true);
++	assert.equal(status.placeName, 'Zürich');
++	assert.equal(status.failures, 0);
++	assert.equal(status.lastSuccessAt, null);
++
++	assert.equal((await call('DELETE', '/v1/fcm-devices', { clientId: 'a2' })).status, 400);
++	assert.deepEqual((await call('DELETE', '/v1/fcm-devices', { token: other, clientId: 'wrong' })).body, { ok: true });
++	assert.equal((await call('POST', '/v1/fcm-devices/status', { token: other, clientId: 'a2' })).body.registered, true, 'other client cannot remove it');
++	await call('DELETE', '/v1/fcm-devices', { token: other, clientId: 'a2' });
++	assert.deepEqual((await call('POST', '/v1/fcm-devices/status', { token: other, clientId: 'a2' })).body, { registered: false });
++});
++
++test('test push goes to FCM as a data message and is recorded', async () => {
++	assert.deepEqual((await call('POST', '/v1/fcm-devices/status', { token, clientId: 'a1' })).body, { registered: false });
++	assert.equal((await call('POST', '/v1/fcm-devices/test', { token, clientId: 'a1' })).status, 404);
++	assert.equal((await call('POST', '/v1/fcm-devices', { token, clientId: 'a1', appId: 'ch.rolfwalker.wetter' })).status, 200);
++	assert.equal((await call('POST', '/v1/fcm-devices/test', { token, clientId: 'other' })).status, 404);
++
++	const sent = await call('POST', '/v1/fcm-devices/test', { token, clientId: 'a1' });
++	assert.deepEqual(sent.body, { ok: true });
++	assert.equal(google.messages.length, 1);
++	const { url, authorization, body } = google.messages[0];
++	assert.equal(url, '/v1/projects/multiple-c08d8/messages:send');
++	assert.equal(authorization, 'Bearer test-access');
++	assert.equal(body.message.token, token);
++	assert.equal(body.message.notification, undefined);
++	assert.deepEqual(body.message.android, { priority: 'NORMAL', ttl: '600s', collapse_key: 'test' });
++	const payload = JSON.parse(body.message.data.payload);
++	assert.equal(payload.title, '✅ Mitteilungen aktiv');
++	assert.equal(payload.url, '/#einstellungen');
++	assert.equal(payload.category, 'test');
++
++	const again = await call('POST', '/v1/fcm-devices/test', { token, clientId: 'a1' });
++	assert.equal(again.status, 429);
++
++	const status = (await call('POST', '/v1/fcm-devices/status', { token, clientId: 'a1' })).body;
++	assert.equal(status.registered, true);
++	assert.match(status.lastSuccessAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
++	assert.equal(status.lastError, null);
++});
++
++test('a temporary FCM error is logged, an unregistered token is deleted', async () => {
++	const flaky = `flaky-${token}`;
++	await call('POST', '/v1/fcm-devices', { token: flaky, clientId: 'a3' });
++	google.queue.push({ status: 503, body: { error: { code: 503, status: 'UNAVAILABLE', message: 'try later', details: [{ errorCode: 'UNAVAILABLE' }] } } });
++	const failed = await call('POST', '/v1/fcm-devices/test', { token: flaky, clientId: 'a3' });
++	assert.equal(failed.status, 502);
++	assert.match(failed.body.error, /UNAVAILABLE/);
++	const status = (await call('POST', '/v1/fcm-devices/status', { token: flaky, clientId: 'a3' })).body;
++	assert.equal(status.registered, true);
++	assert.equal(status.failures, 1);
++	assert.equal(status.lastError, '503 UNAVAILABLE');
++	assert.match(status.lastErrorAt, /Z$/);
++
++	const gone = `gone-${token}`;
++	await call('POST', '/v1/fcm-devices', { token: gone, clientId: 'a4' });
++	google.queue.push({ status: 404, body: { error: { code: 404, status: 'NOT_FOUND', message: 'Requested entity was not found.', details: [{ errorCode: 'UNREGISTERED' }] } } });
++	assert.equal((await call('POST', '/v1/fcm-devices/test', { token: gone, clientId: 'a4' })).status, 502);
++	assert.deepEqual((await call('POST', '/v1/fcm-devices/status', { token: gone, clientId: 'a4' })).body, { registered: false });
++});
++
++test('worker recipients include Android devices with their preferences', () => {
++	const db = openDb(path.join(sandbox, 'worker.db'));
++	upsertPreferences(db, { ...prefsAll, pollen: 1 });
++	upsertFcmDevice(db, { token: 'android-1', client_id: 'c1', app_id: 'ch.rolfwalker.wetter' });
++	upsertFcmDevice(db, { token: 'android-2', client_id: 'no-prefs', app_id: null });
++	const rows = listFcmRecipients(db);
++	const withPrefs = rows.find((row) => row.token === 'android-1');
++	assert.equal(withPrefs.kind, 'fcm');
++	assert.equal(withPrefs.rain_soon, 1);
++	assert.equal(withPrefs.pollen, 1);
++	assert.equal(withPrefs.place_name, 'Zürich');
++	const bare = rows.find((row) => row.token === 'android-2');
++	assert.equal(bare.rain_soon, 0);
++	assert.equal(bare.latitude, null);
++	db.close();
++});
+diff --git a/push-api/test/fcm.test.mjs b/push-api/test/fcm.test.mjs
+new file mode 100644
+index 0000000..5547449
+--- /dev/null
++++ b/push-api/test/fcm.test.mjs
+@@ -0,0 +1,179 @@
++import assert from 'node:assert/strict';
++import crypto from 'node:crypto';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import { test } from 'node:test';
++import { FCM_SCOPE, accessToken, buildJwt, fcmConfig, fcmMessage, isDeadFcmToken, sendFcm } from '../src/fcm.js';
++import { noticePayload } from '../src/send.js';
++import { evaluateNotifications } from '../src/weather.js';
++import { prefsAll, sampleWeather, severeAlert } from './fixtures.mjs';
++
++/** Service account file with a throwaway RSA key, like the one Firebase hands out. */
++function serviceAccount(extra = {}) {
++	const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
++	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fcm-sa-'));
++	const file = path.join(dir, 'service-account.json');
++	fs.writeFileSync(
++		file,
++		JSON.stringify({
++			type: 'service_account',
++			project_id: 'multiple-c08d8',
++			client_email: 'push@multiple-c08d8.iam.gserviceaccount.com',
++			private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
++			token_uri: 'https://oauth2.googleapis.com/token',
++			...extra
++		})
++	);
++	return { file, publicKey };
++}
++
++const decode = (part) => JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
++
++/** fetch stand-in: answers the token endpoint and then FCM with the queued responses. */
++function fakeFetch(responses) {
++	const calls = [];
++	const impl = async (url, init) => {
++		calls.push({ url: String(url), init });
++		if (String(url).includes('oauth2')) {
++			return new Response(JSON.stringify({ access_token: `at-${calls.length}`, expires_in: 3600 }), { status: 200 });
++		}
++		const next = responses.shift() ?? { status: 200, body: { name: 'projects/x/messages/1' } };
++		if (next instanceof Error) throw next;
++		return new Response(JSON.stringify(next.body ?? {}), { status: next.status });
++	};
++	return { impl, calls };
++}
++
++test('fcmConfig is off without FCM_SERVICE_ACCOUNT and rejects incomplete files', () => {
++	assert.equal(fcmConfig({}), null);
++	assert.throws(() => fcmConfig({ FCM_SERVICE_ACCOUNT: '/nicht/da.json' }), /fehlt/);
++	const { file } = serviceAccount({ client_email: '' });
++	assert.throws(() => fcmConfig({ FCM_SERVICE_ACCOUNT: file }), /unvollständig/);
++	const config = fcmConfig({ FCM_SERVICE_ACCOUNT: serviceAccount().file });
++	assert.equal(config.projectId, 'multiple-c08d8');
++	assert.equal(config.endpoint, 'https://fcm.googleapis.com');
++});
++
++test('JWT is RS256, carries the FCM scope and verifies with the public key', () => {
++	const { file, publicKey } = serviceAccount();
++	const config = fcmConfig({ FCM_SERVICE_ACCOUNT: file });
++	const now = Date.UTC(2026, 11, 1, 8, 0, 0);
++	const [header, claims, signature] = buildJwt(config, now).split('.');
++	assert.deepEqual(decode(header), { alg: 'RS256', typ: 'JWT' });
++	assert.deepEqual(decode(claims), {
++		iss: 'push@multiple-c08d8.iam.gserviceaccount.com',
++		scope: FCM_SCOPE,
++		aud: 'https://oauth2.googleapis.com/token',
++		iat: now / 1000,
++		exp: now / 1000 + 3600
++	});
++	assert.ok(crypto.verify('sha256', Buffer.from(`${header}.${claims}`), publicKey, Buffer.from(signature, 'base64url')));
++});
++
++test('access token is fetched once and cached until shortly before expiry', async () => {
++	const config = fcmConfig({ FCM_SERVICE_ACCOUNT: serviceAccount().file });
++	const { impl, calls } = fakeFetch([]);
++	const now = Date.now();
++	assert.equal(await accessToken(config, impl, now), 'at-1');
++	assert.equal(await accessToken(config, impl, now + 50 * 60 * 1000), 'at-1');
++	assert.equal(calls.length, 1);
++	const body = new URLSearchParams(calls[0].init.body);
++	assert.equal(body.get('grant_type'), 'urn:ietf:params:oauth:grant-type:jwt-bearer');
++	assert.equal(body.get('assertion').split('.').length, 3);
++	// 56 minutes later the token has less than five minutes left: renew.
++	assert.equal(await accessToken(config, impl, now + 56 * 60 * 1000), 'at-2');
++});
++
++test('message is data only with priority, ttl and collapse key from the notice', () => {
++	const notices = evaluateNotifications(sampleWeather({ frost: true }), prefsAll, [severeAlert]);
++	const rain = noticePayload(notices.find((notice) => notice.category === 'rainSoon'));
++	const brief = noticePayload(notices.find((notice) => notice.category === 'dailyBrief'));
++
++	const message = fcmMessage('tok', rain).message;
++	assert.equal(message.token, 'tok');
++	assert.equal(message.notification, undefined);
++	assert.deepEqual(message.android, { priority: 'HIGH', ttl: '2700s', collapse_key: 'rainSoon' });
++	assert.deepEqual(Object.keys(message.data), ['payload']);
++	const payload = JSON.parse(message.data.payload);
++	assert.deepEqual(payload, JSON.parse(JSON.stringify(rain)));
++	assert.equal(payload.ios.wx.noun, 'Regen');
++
++	assert.equal(fcmMessage('tok', brief).message.android.priority, 'NORMAL');
++	// FCM data messages are limited to 4 KB.
++	for (const notice of notices) {
++		assert.ok(Buffer.byteLength(JSON.stringify(fcmMessage('tok', noticePayload(notice)).message.data)) < 4000, notice.category);
++	}
++	// Manual sends from /v1/send have no category or ttl.
++	assert.deepEqual(fcmMessage('tok', { title: 'T', body: 'B', url: '/' }).message.android, { priority: 'NORMAL', ttl: '3600s' });
++});
++
++test('sendFcm posts to the project endpoint with the bearer token', async () => {
++	const config = fcmConfig({ FCM_SERVICE_ACCOUNT: serviceAccount().file });
++	const { impl, calls } = fakeFetch([{ status: 200 }]);
++	const result = await sendFcm(config, 'tok', { title: 'T', body: 'B', category: 'test', ttl: 600 }, impl);
++	assert.equal(result.ok, true);
++	const send = calls[1];
++	assert.equal(send.url, 'https://fcm.googleapis.com/v1/projects/multiple-c08d8/messages:send');
++	assert.equal(send.init.headers.authorization, 'Bearer at-1');
++	assert.equal(JSON.parse(send.init.body).message.token, 'tok');
++});
++
++test('sendFcm reports dead tokens, other errors, network failures and renews a rejected access token', async () => {
++	const config = fcmConfig({ FCM_SERVICE_ACCOUNT: serviceAccount().file });
++	const fcmError = (code, status, message, errorCode) => ({
++		status: code,
++		body: {
++			error: {
++				code,
++				message,
++				status,
++				details: errorCode ? [{ '@type': 'type.googleapis.com/google.firebase.fcm.v1.FcmError', errorCode }] : []
++			}
++		}
++	});
++	const { impl, calls } = fakeFetch([
++		fcmError(404, 'NOT_FOUND', 'Requested entity was not found.', 'UNREGISTERED'),
++		fcmError(400, 'INVALID_ARGUMENT', 'The registration token is not a valid FCM registration token', 'INVALID_ARGUMENT'),
++		fcmError(400, 'INVALID_ARGUMENT', 'Invalid value at message.android.ttl', 'INVALID_ARGUMENT'),
++		fcmError(503, 'UNAVAILABLE', 'The service is currently unavailable.', 'UNAVAILABLE'),
++		new Error('fetch failed'),
++		fcmError(401, 'UNAUTHENTICATED', 'Request had invalid authentication credentials.'),
++		{ status: 200 }
++	]);
++	const send = () => sendFcm(config, 'tok', { title: 'T', body: 'B' }, impl);
++
++	const unregistered = await send();
++	assert.deepEqual([unregistered.ok, unregistered.status, unregistered.reason], [false, 404, 'UNREGISTERED']);
++	assert.equal(isDeadFcmToken(unregistered), true);
++
++	const invalidToken = await send();
++	assert.equal(invalidToken.reason, 'INVALID_ARGUMENT');
++	assert.equal(isDeadFcmToken(invalidToken), true);
++
++	const invalidMessage = await send();
++	assert.equal(isDeadFcmToken(invalidMessage), false, 'a bad message must not delete the device');
++
++	const unavailable = await send();
++	assert.deepEqual([unavailable.status, unavailable.reason, isDeadFcmToken(unavailable)], [503, 'UNAVAILABLE', false]);
++
++	const offline = await send();
++	assert.deepEqual([offline.ok, offline.status, offline.reason], [false, 0, 'fetch failed']);
++
++	// 401: one fresh access token, then the retry goes through.
++	const renewed = await send();
++	assert.equal(renewed.ok, true);
++	const tokenCalls = calls.filter((call) => call.url.includes('oauth2'));
++	assert.equal(tokenCalls.length, 2);
++	assert.equal(calls.at(-1).init.headers.authorization, `Bearer at-${calls.length - 1}`);
++});
++
++test('sendFcm fails cleanly when Google refuses the service account', async () => {
++	const config = fcmConfig({ FCM_SERVICE_ACCOUNT: serviceAccount().file });
++	const impl = async () => new Response(JSON.stringify({ error: 'invalid_grant', error_description: 'Invalid JWT Signature.' }), { status: 400 });
++	const result = await sendFcm(config, 'tok', { title: 'T', body: 'B' }, impl);
++	assert.equal(result.ok, false);
++	assert.equal(result.status, 0);
++	assert.match(result.reason, /Google-Anmeldung fehlgeschlagen: 400 Invalid JWT Signature/);
++	assert.equal(isDeadFcmToken(result), false);
++});
