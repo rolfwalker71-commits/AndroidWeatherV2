@@ -74,13 +74,18 @@ class WeatherStore(
         private set
 
     /** How the shown place relates to the user: where they are, their home, or a place picked from search / favourites. */
-    enum class PlaceRole { GPS, HOME, OTHER, UNKNOWN }
+    enum class PlaceRole { GPS, HOME, LAST, OTHER, UNKNOWN }
 
     val placeRole: PlaceRole
         get() {
             // The own place is only known once the first location lookup (or its fallback) has finished.
             val own = ownPlace ?: return PlaceRole.UNKNOWN
-            if (PlaceStore.samePlace(own, place)) return if (ownIsGPS) PlaceRole.GPS else PlaceRole.HOME
+            if (PlaceStore.samePlace(own, place)) {
+                if (ownIsGPS) return PlaceRole.GPS
+                // Without location the own place is the home place, else the last place shown.
+                val home = PlaceStore.loadHomePlace()
+                return if (home != null && PlaceStore.samePlace(home, own)) PlaceRole.HOME else PlaceRole.LAST
+            }
             return PlaceRole.OTHER
         }
 

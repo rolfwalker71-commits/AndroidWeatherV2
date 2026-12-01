@@ -53,6 +53,7 @@ val TopicID.isPlaceBound: Boolean
 fun WeatherStore.PlaceRole.label(): String = when (this) {
     WeatherStore.PlaceRole.GPS -> "Mein Standort"
     WeatherStore.PlaceRole.HOME -> "Home-Ort"
+    WeatherStore.PlaceRole.LAST -> "Letzter Ort"
     WeatherStore.PlaceRole.OTHER -> "Anderer Ort"
     WeatherStore.PlaceRole.UNKNOWN -> ""
 }
@@ -102,7 +103,7 @@ fun PlaceBadge(modifier: Modifier = Modifier, showsReturn: Boolean = true, onSky
                 },
                 null,
                 Modifier.size(16.dp),
-                tint = if (role == WeatherStore.PlaceRole.GPS || role == WeatherStore.PlaceRole.HOME) accent else secondary,
+                tint = if (role == WeatherStore.PlaceRole.GPS || role == WeatherStore.PlaceRole.HOME || role == WeatherStore.PlaceRole.LAST) accent else secondary,
             )
             Text(
                 name,

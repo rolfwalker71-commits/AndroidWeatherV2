@@ -65,7 +65,7 @@ fun EinstellungenScreen(onRestartSetup: () -> Unit) {
         WxPanel { HomePlaceSection() }
         WxPanel { UnitsSection() }
         WxPanel { CardsSection() }
-        WxPanel { NotificationSettingsSection() }
+        NotificationSettingsSection()
         WxPanel { AppearanceSection() }
         WxPanel {
             WxCardTitle("Einrichtung", subtitle = "Ort, Hinweise und Widgets in einem Durchgang.")
