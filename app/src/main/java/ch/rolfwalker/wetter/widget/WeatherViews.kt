@@ -295,6 +295,7 @@ private fun FocusDetails(ctx: Context, m: WeatherModel, theme: SkyTheme, w: Floa
                     Sym(ctx, WidgetArt.Symbol.TWILIGHT, sp, theme.ink)
                     Spacer(GlanceModifier.width(3.dp))
                     T("↑ ${m.clock(day.sunrise)}", sp, theme.text(), bold = true, modifier = GlanceModifier.defaultWeight())
+                    Spacer(GlanceModifier.width(4.dp))
                     T("↓ ${m.clock(day.sunset)}", sp, theme.text(), bold = true)
                 }
                 if (lines >= 3) {
@@ -307,7 +308,7 @@ private fun FocusDetails(ctx: Context, m: WeatherModel, theme: SkyTheme, w: Floa
                     val minutes = Duration.between(rise, set).toMinutes()
                     val text = "Tageslicht ${minutes / 60} Std. ${minutes % 60} Min."
                     Spacer(GlanceModifier.height(4.dp))
-                    T(text, TextFit.sp(ctx, text, w, sp, 0.8f), theme.text(0.85f))
+                    T(text, TextFit.sp(ctx, text, w, sp, 0.7f), theme.text(0.85f))
                 }
             }
         }
@@ -487,11 +488,11 @@ private fun ColumnScope.SmallWeather(ctx: Context, m: WeatherModel, theme: SkyTh
         Story.FOCUS -> listOf(2f, 1f).map { it to focusHeight(ctx, m, storySp, it.toInt()) }
         Story.DRY -> listOf(0f to lineDp(ctx, storySp))
     }
-    val minTemp = 26f * 1.18f * ctx.resources.configuration.fontScale
+    val minTemp = 26f * LINE_FACTOR * ctx.resources.configuration.fontScale
     val choice = options.firstOrNull { ch - head - label - it.second - 4 >= minTemp }
     val storyH = choice?.second ?: 0f
     val showLabel = ch - head - storyH - 4 - minTemp >= label
-    val tempSp = ((ch - head - (if (showLabel) label else 0f) - storyH - 4) / (1.18f * ctx.resources.configuration.fontScale)).coerceIn(22f, 56f)
+    val tempSp = ((ch - head - (if (showLabel) label else 0f) - storyH - 4) / (LINE_FACTOR * ctx.resources.configuration.fontScale)).coerceIn(22f, 56f)
 
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Box(GlanceModifier.defaultWeight()) { ModelTitle(ctx, m, theme, cw - glyph - 2) }
@@ -543,10 +544,10 @@ private fun ColumnScope.MediumWeather(ctx: Context, m: WeatherModel, theme: SkyT
     val leftW = cw - panelW - 10
     val title = lineDp(ctx, 12f)
     val line = lineDp(ctx, 12f)
-    val minTemp = 24f * 1.18f * fs
+    val minTemp = 24f * LINE_FACTOR * fs
     val showHighLow = topH - title - 2 * line >= minTemp
     val showLabel = topH - title - line >= minTemp
-    val tempSp = ((topH - title - (if (showLabel) line else 0f) - (if (showHighLow) line else 0f)) / (1.18f * fs)).coerceIn(20f, 44f)
+    val tempSp = ((topH - title - (if (showLabel) line else 0f) - (if (showHighLow) line else 0f)) / (LINE_FACTOR * fs)).coerceIn(20f, 44f)
     val glyph = (tempSp * 0.5f).coerceIn(16f, 22f)
 
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -577,7 +578,7 @@ private fun ColumnScope.MediumWeather(ctx: Context, m: WeatherModel, theme: SkyT
 private fun ColumnScope.LargeWeather(ctx: Context, m: WeatherModel, theme: SkyTheme, cw: Float, ch: Float) {
     val fs = ctx.resources.configuration.fontScale
     val tempSp = if (ch >= 320) 54f else 44f
-    val headerH = max(lineDp(ctx, 12f) + tempSp * 1.18f * fs + lineDp(ctx, 12f), 34 + 2 * lineDp(ctx, 12f))
+    val headerH = max(lineDp(ctx, 12f) + tempSp * LINE_FACTOR * fs + lineDp(ctx, 12f), 34 + 2 * lineDp(ctx, 12f))
     val dayH = dayRowHeight(ctx)
     data class Plan(val bar: Float, val axis: Boolean, val wind: Boolean, val hours: Boolean)
     val plans = listOf(

@@ -58,8 +58,11 @@ internal object WidgetConfStore {
     private fun key(id: Int) = "widget-$id"
     private const val CYCLE_KEY = "widget.cycleIndex"
 
-    fun load(ctx: Context, appWidgetId: Int): WidgetConf =
-        prefs(ctx).getString(key(appWidgetId), null)
+    /** Debug snapshots only: configuration used for every widget while set. */
+    @Volatile
+    var debugOverride: WidgetConf? = null
+
+    fun load(ctx: Context, appWidgetId: Int): WidgetConf = debugOverride ?: prefs(ctx).getString(key(appWidgetId), null)
             ?.let { runCatching { CoreJson.decodeFromString(WidgetConf.serializer(), it) }.getOrNull() } ?: WidgetConf()
 
     fun save(ctx: Context, appWidgetId: Int, conf: WidgetConf) {

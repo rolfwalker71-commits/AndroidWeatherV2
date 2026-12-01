@@ -60,8 +60,11 @@ internal class SkyTheme(val scene: SkyScene) {
 internal fun isDark(ctx: Context): Boolean =
     (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
-/** Line height in dp of one text line at [sp] (font padding included). */
-internal fun lineDp(ctx: Context, sp: Float): Float = sp * ctx.resources.configuration.fontScale * 1.18f
+/** Height of one line per sp of a TextView with font padding (Roboto: top −1.056, bottom 0.271). */
+internal const val LINE_FACTOR = 1.33f
+
+/** Line height in dp of one text line at [sp] (font padding included, as TextView lays it out). */
+internal fun lineDp(ctx: Context, sp: Float): Float = sp * ctx.resources.configuration.fontScale * LINE_FACTOR
 
 /** One line of text. */
 @Composable

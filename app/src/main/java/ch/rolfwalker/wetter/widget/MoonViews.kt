@@ -250,32 +250,37 @@ private fun ColumnScope.LargeMoon(ctx: Context, m: MoonModel, cw: Float, ch: Flo
     val base = header + 21 + phases
     val twoStrips = ch - base - 10 - section - (2 * strip + 4) >= 0
     val oneStrip = !twoStrips && ch - base - 6 - section - strip >= 0
+    // RemoteViews containers hold at most 10 children: each section is its own column.
     MoonHeader(ctx, m, cw, 46f)
-    Spacer(GlanceModifier.height(10.dp))
-    Box(GlanceModifier.fillMaxWidth().height(1.dp).background(white(0.35f))) {}
-    Spacer(GlanceModifier.height(10.dp))
-    SectionLabel(ctx, "Nächste Phasen")
-    Spacer(GlanceModifier.height(6.dp))
-    val colW = (cw - 12) / 2
-    for (row in 0 until 2) {
-        Row(GlanceModifier.fillMaxWidth()) {
-            for (col in 0 until 2) {
-                val i = row * 2 + col
-                if (i < m.phases.size) PhaseRow(ctx, m, m.phases[i], colW)
-                if (col == 0) Spacer(GlanceModifier.width(12.dp))
+    Column(GlanceModifier.fillMaxWidth().padding(vertical = 10.dp)) {
+        Box(GlanceModifier.fillMaxWidth().height(1.dp).background(white(0.35f))) {}
+    }
+    Column(GlanceModifier.fillMaxWidth()) {
+        SectionLabel(ctx, "Nächste Phasen")
+        Spacer(GlanceModifier.height(6.dp))
+        val colW = (cw - 12) / 2
+        for (row in 0 until 2) {
+            Row(GlanceModifier.fillMaxWidth()) {
+                for (col in 0 until 2) {
+                    val i = row * 2 + col
+                    if (i < m.phases.size) PhaseRow(ctx, m, m.phases[i], colW)
+                    if (col == 0) Spacer(GlanceModifier.width(12.dp))
+                }
             }
+            if (row == 0) Spacer(GlanceModifier.height(10.dp))
         }
-        if (row == 0) Spacer(GlanceModifier.height(10.dp))
     }
     Spacer(GlanceModifier.defaultWeight())
     if (twoStrips || oneStrip) {
-        SectionLabel(ctx, if (twoStrips) "Die nächsten 14 Tage" else "Die nächsten 7 Tage")
-        Spacer(GlanceModifier.height(4.dp))
-        val days = m.strip(if (twoStrips) 14 else 7)
-        MoonStrip(ctx, m, days.take(7), 18f, cw)
-        if (twoStrips) {
+        Column(GlanceModifier.fillMaxWidth()) {
+            SectionLabel(ctx, if (twoStrips) "Die nächsten 14 Tage" else "Die nächsten 7 Tage")
             Spacer(GlanceModifier.height(4.dp))
-            MoonStrip(ctx, m, days.drop(7), 18f, cw)
+            val days = m.strip(if (twoStrips) 14 else 7)
+            MoonStrip(ctx, m, days.take(7), 18f, cw)
+            if (twoStrips) {
+                Spacer(GlanceModifier.height(4.dp))
+                MoonStrip(ctx, m, days.drop(7), 18f, cw)
+            }
         }
     }
 }
