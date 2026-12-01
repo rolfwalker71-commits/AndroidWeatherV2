@@ -6,6 +6,17 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// Firebase Cloud Messaging: the google-services plug-in needs app/google-services.json (gitignored, project
+// multiple-c08d8). Without it (fresh clone) the plug-in is skipped with a warning: the app builds, has no FCM token
+// and keeps the local WorkManager check (BuildConfig.HAS_FIREBASE = false). scripts/build-apk.sh refuses a release
+// without the file.
+val hasGoogleServices = file("google-services.json").exists()
+if (hasGoogleServices) {
+    apply(plugin = "com.google.gms.google-services")
+} else {
+    logger.warn("app/google-services.json fehlt: Build ohne Firebase Cloud Messaging (nur lokale Prüfung).")
+}
+
 val keystoreProps = Properties().apply {
     val f = rootProject.file("keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
@@ -24,6 +35,7 @@ android {
         versionCode = 2026120101
         versionName = "2.0"
         // In-app update: latest GitHub release of this repository
+        buildConfigField("boolean", "HAS_FIREBASE", hasGoogleServices.toString())
         buildConfigField("String", "UPDATE_API", "\"https://api.github.com/repos/rolfwalker71-commits/AndroidWeatherV2/releases/latest\"")
     }
 
@@ -81,6 +93,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("org.osmdroid:osmdroid-android:6.1.20")
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation("com.google.firebase:firebase-messaging")
     testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

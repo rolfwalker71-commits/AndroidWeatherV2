@@ -10,6 +10,7 @@ if [ -n "$1" ]; then
   sed -i '' "s/versionCode = [0-9]*/versionCode = $1/" app/build.gradle.kts
 fi
 [ -f keystore.properties ] || { echo "keystore.properties fehlt (Signierschlüssel)"; exit 1; }
+[ -f app/google-services.json ] || { echo "app/google-services.json fehlt (Firebase-Projekt multiple-c08d8) – Release ohne Server-Push abgebrochen"; exit 1; }
 
 ./gradlew --console=plain -q assembleRelease
 
