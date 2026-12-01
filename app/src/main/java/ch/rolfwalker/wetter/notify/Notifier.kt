@@ -90,7 +90,6 @@ object Notifier {
             .setAutoCancel(true)
             .setWhen(now.toEpochMilli())
             .setShowWhen(true)
-            .setGroup(notice.kind.category)
             .setCategory(if (notice.kind == NoticeKind.WARNING) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_STATUS)
             .setPriority(if (notice.urgent || notice.kind == NoticeKind.RAIN) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

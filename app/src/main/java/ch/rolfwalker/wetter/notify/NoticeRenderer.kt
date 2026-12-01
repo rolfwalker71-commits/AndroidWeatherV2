@@ -175,8 +175,7 @@ object NoticeRenderer {
             canvas.drawCircle(px, py, 3.5f * u, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = stroke })
             val label = NotifyEngine.degrees(values[i])
             val lx = (px / u).coerceIn(x + 12f, x + w - 12f)
-            val above = i == iMax
-            text(label, lx - width(label, 11f) / 2, if (above) py / u - 7f else py / u + 15f, 11f)
+            text(label, lx - width(label, 11f) / 2, py / u - 7f, 11f)
         }
     }
 
@@ -295,9 +294,9 @@ object NoticeRenderer {
             val ratio = listOf(0.28, 0.55, 0.8, 1.0)[(s.level.coerceIn(1, 4)) - 1]
             val value = "${s.value.toInt()} /m³ · ${listOf("Schwach", "Mässig", "Stark", "Sehr stark")[s.level.coerceIn(1, 4) - 1]}"
             scaleRow(s.name, value, ratio, LevelColors.level(s.level).toArgb(), x, y, w)
-            y += 40f
+            y += 35f
         }
-        card.station?.let { chip("📡 Station $it · MeteoSchweiz", x, y + 4f, scene.isLight) }
+        card.station?.let { chip("📡 Station $it · MeteoSchweiz", x, y + 2f, scene.isLight) }
     }
 
     private fun Pen.brief(card: NoticeCard, scene: SkyScene, x: Float, top: Float, w: Float, bottom: Float) {
