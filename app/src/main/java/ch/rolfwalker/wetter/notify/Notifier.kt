@@ -77,7 +77,7 @@ object Notifier {
     fun post(context: Context, notice: Notice, now: Instant = Instant.now()): Boolean {
         if (!canPost(context)) return false
         val dark = isDark(context)
-        val picture = runCatching { NoticeRenderer.picture(notice.card, dark) }.onFailure { Log.w(TAG, "picture", it) }.getOrNull()
+        val picture = if (notice.kind == NoticeKind.OTHER) null else runCatching { NoticeRenderer.picture(notice.card, dark) }.onFailure { Log.w(TAG, "picture", it) }.getOrNull()
         val thumb = runCatching { NoticeRenderer.thumbnail(notice.card, dark) }.getOrNull()
         val lines = notice.body.lines()
         val id = notificationId(notice.slot)
@@ -86,7 +86,7 @@ object Notifier {
             .setContentTitle(notice.title)
             .setContentText(lines.firstOrNull() ?: "")
             .setColor(NoticeRenderer.accentColor(notice.card))
-            .setContentIntent(openIntent(context, notice.kind.section, id))
+            .setContentIntent(openIntent(context, notice.section ?: notice.kind.section, id))
             .setAutoCancel(true)
             .setWhen(now.toEpochMilli())
             .setShowWhen(true)

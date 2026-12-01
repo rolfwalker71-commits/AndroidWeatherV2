@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug builds only: helper activity to pin and refresh widgets from adb (see WidgetDebugActivity). -->
+<!-- Debug builds only: helper activity to pin and refresh widgets from adb (see WidgetDebugActivity),
+     simulated FCM messages (see FcmDebugReceiver). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <activity android:name=".widget.WidgetDebugActivity" android:exported="true" android:excludeFromRecents="true" />
+        <receiver android:name=".notify.push.FcmDebugReceiver" android:exported="true" />
     </application>
 </manifest>

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Refresh
@@ -44,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +61,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import ch.rolfwalker.wetter.BuildConfig
 import ch.rolfwalker.wetter.WetterApp
+import ch.rolfwalker.wetter.notify.push.PushDiagnostics
+import ch.rolfwalker.wetter.notify.push.PushRegistrar
 import ch.rolfwalker.wetter.core.api.Http
 import ch.rolfwalker.wetter.core.api.WeatherApi
 import ch.rolfwalker.wetter.core.logic.SettingsMeta
@@ -134,11 +139,17 @@ fun NotificationSettingsSection() {
         refresh++
     }
 
+    val serverPush = remember(refresh) { PushRegistrar.isServerActive() }
+
     WxPanel {
         WxCardTitle(
             "Meldungen",
             icon = Icons.Outlined.Notifications,
-            subtitle = "Die App prüft etwa alle 15 Minuten im Hintergrund für deinen Standort und meldet sich lokal — ohne Server.",
+            subtitle = if (serverPush) {
+                "Der Server prüft alle 10 Minuten für deinen Standort und schickt Meldungen per Push (Firebase)."
+            } else {
+                "Die App prüft etwa alle 15 Minuten im Hintergrund für deinen Standort und meldet sich lokal."
+            },
         )
 
         PermissionBanner(perm, onAsk = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }, onOpen = { openNotificationSettings(context) })
@@ -161,11 +172,21 @@ fun NotificationSettingsSection() {
             settings.updateNotify(NotifyPrefKey.DAILY_BRIEF, it); changed(it)
         }
         if (prefs.dailyBrief) {
-            TimeRow("Uhrzeit", clock(briefMinute)) { editTime = "brief" }
+            if (serverPush) {
+                Text(
+                    "Per Server-Push kommt der Tagesbericht morgens zwischen 06:00 und 09:00.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp),
+                )
+            } else {
+                TimeRow("Uhrzeit", clock(briefMinute)) { editTime = "brief" }
+            }
         }
         ToggleRow(
             "Pollenwarnung",
-            "Lokale Meldung, sobald eine Pollenart «Stark» erreicht (höchstens einmal pro Art und Tag).",
+            if (serverPush) "Meldung vom Server ab «Mässig» an der nächsten Messstation (tagsüber, einmal pro Tag und Stufe)."
+            else "Lokale Meldung, sobald eine Pollenart «Stark» erreicht (höchstens einmal pro Art und Tag).",
             settings.pollenAlerts,
         ) {
             settings.updatePollenAlerts(it); changed(it)
@@ -217,7 +238,32 @@ fun NotificationSettingsSection() {
             }) {
                 Icon(Icons.Outlined.NotificationsActive, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Testmitteilung")
+                Text(if (BuildConfig.HAS_FIREBASE) "Testmitteilung (lokal)" else "Testmitteilung")
+            }
+            if (BuildConfig.HAS_FIREBASE) {
+                Button(enabled = !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        message = runCatching { withContext(Dispatchers.Default) { PushDiagnostics.sendServerTest(context) } }
+                            .getOrElse { "Fehler: ${it.message}" to false }
+                        busy = false
+                        refresh++
+                    }
+                }) {
+                    Icon(Icons.Outlined.CloudQueue, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Testmitteilung vom Server")
+                }
+                OutlinedButton(enabled = !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        val result = runCatching { withContext(Dispatchers.Default) { PushRegistrar.sync(context, force = true) } }
+                            .getOrElse { "Fehler: ${it.message}" }
+                        message = "Server-Anmeldung: $result" to (!result.contains("fehlgeschlagen") && !result.startsWith("Kein"))
+                        busy = false
+                        refresh++
+                    }
+                }) { Text("Neu anmelden") }
             }
             OutlinedButton(enabled = !busy, onClick = {
                 busy = true
@@ -394,8 +440,19 @@ private fun Diagnostics(perm: Permission, refresh: Int) {
             perm == Permission.GRANTED,
         )
         LiveUpdates.canPromote(context)?.let { list += Triple("Live-Updates", if (it) "Erlaubt" else "Aus — in den App-Benachrichtigungen erlauben", it) }
+        list += PushDiagnostics.localRows()
         val needed = NotifySettings.needsBackgroundCheck()
-        list += Triple("Hintergrundprüfung", if (needed) "Etwa alle 15 Minuten" else "Aus (nichts eingeschaltet)", true)
+        val serverPush = PushRegistrar.isServerActive()
+        list += Triple(
+            "Hintergrundprüfung",
+            when {
+                needed && serverPush -> "Etwa alle 15 Minuten, nur laufende Mitteilung"
+                needed -> "Etwa alle 15 Minuten"
+                serverPush -> "Aus (Server-Push)"
+                else -> "Aus (nichts eingeschaltet)"
+            },
+            true,
+        )
         val last = NotifySettings.lastCheckAt
         list += Triple(
             "Letzte Prüfung",
@@ -409,9 +466,15 @@ private fun Diagnostics(perm: Permission, refresh: Int) {
         list += Triple("Akku", if (unrestricted) "Nicht eingeschränkt" else "Optimiert — Prüfungen können sich verzögern", true)
         list
     }
+    var server by remember { mutableStateOf<Triple<String, String, Boolean>?>(null) }
+    LaunchedEffect(refresh) {
+        server = if (BuildConfig.HAS_FIREBASE) Triple("Server", "Wird abgefragt …", true) else null
+        if (BuildConfig.HAS_FIREBASE) server = withContext(Dispatchers.IO) { PushDiagnostics.serverRow() }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Zustellung prüfen", style = MaterialTheme.typography.titleMedium)
         for ((title, value, ok) in rows) DiagnosticRow(title, value, ok)
+        server?.let { (title, value, ok) -> DiagnosticRow(title, value, ok) }
     }
 }
 

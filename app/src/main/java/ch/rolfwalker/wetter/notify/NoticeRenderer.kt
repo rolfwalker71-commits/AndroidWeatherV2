@@ -45,7 +45,7 @@ object NoticeRenderer {
         }
         NoticeKind.WARNING -> SkyScene.STORM
         NoticeKind.POLLEN -> SkyScene.PARTLY
-        NoticeKind.BRIEF, NoticeKind.TEST ->
+        NoticeKind.BRIEF, NoticeKind.TEST, NoticeKind.OTHER ->
             card.code?.let { SkyScene.of(it, card.isDay) } ?: if (card.isDay) SkyScene.PARTLY else SkyScene.NIGHT
     }
 
@@ -55,6 +55,7 @@ object NoticeRenderer {
         NoticeKind.POLLEN -> "Pollenflug"
         NoticeKind.BRIEF -> "Heute"
         NoticeKind.TEST -> "Mitteilungen aktiv"
+        NoticeKind.OTHER -> "Wetter"
     }
 
     private fun emoji(card: NoticeCard): String = when (card.kind) {
@@ -204,7 +205,7 @@ object NoticeRenderer {
             NoticeKind.RAIN -> pen.rain(card, scene, pad, top, w, bottom)
             NoticeKind.WARNING -> pen.warning(card, scene, pad, top, w)
             NoticeKind.POLLEN -> pen.pollen(card, scene, pad, top, w)
-            NoticeKind.BRIEF, NoticeKind.TEST -> pen.brief(card, scene, pad, top, w, bottom)
+            NoticeKind.BRIEF, NoticeKind.TEST, NoticeKind.OTHER -> pen.brief(card, scene, pad, top, w, bottom)
         }
         return bitmap
     }
@@ -331,6 +332,7 @@ object NoticeRenderer {
             NoticeKind.WARNING -> "Stufe ${card.level ?: 3}"
             NoticeKind.POLLEN -> card.species.firstOrNull()?.name ?: "Pollen"
             NoticeKind.BRIEF, NoticeKind.TEST -> "${NotifyEngine.degrees(card.tMin)}–${NotifyEngine.degrees(card.tMax)}"
+            NoticeKind.OTHER -> card.headline ?: "Wetter"
         }
         pen.text(emoji(card), 50f - pen.width(emoji(card), 30f) / 2, 38f, 30f)
         val hs = if (headline.length > 5) 19f else 24f

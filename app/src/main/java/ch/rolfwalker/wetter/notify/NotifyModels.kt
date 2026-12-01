@@ -18,6 +18,8 @@ enum class NoticeKind(val category: String, val channel: String, val section: St
     BRIEF("dailyBrief", ChannelIds.BRIEF, "jetzt"),
     POLLEN("pollen", ChannelIds.POLLEN, "luft"),
     TEST("test", ChannelIds.BRIEF, "jetzt"),
+    /** Server categories without a local rule (frost, uv, air, forecastChange): text only, no picture. */
+    OTHER("other", ChannelIds.BRIEF, "jetzt"),
 }
 
 /** One pollen species on the card (MeteoSwiss class 1 schwach … 4 sehr stark). */
@@ -76,4 +78,6 @@ data class Notice(
     val slot: String = kind.category,
     /** Auto-dismiss after this instant (push-api `ttl`). */
     val expiresAt: Instant? = null,
+    /** App section a tap opens; null = the kind's default (server push: from the payload `url`). */
+    val section: String? = null,
 )

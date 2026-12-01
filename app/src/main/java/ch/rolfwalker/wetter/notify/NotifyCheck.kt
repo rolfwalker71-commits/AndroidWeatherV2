@@ -12,6 +12,7 @@ import ch.rolfwalker.wetter.core.model.Place
 import ch.rolfwalker.wetter.core.model.WeatherBundle
 import ch.rolfwalker.wetter.core.store.PlaceStore
 import ch.rolfwalker.wetter.core.store.PollenStore
+import ch.rolfwalker.wetter.notify.push.PushRegistrar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -34,7 +35,7 @@ object NotifyCheck {
     enum class Mode { FULL, LIVE_ONLY }
 
     /** The own place with as much detail as we have (country code helps Meteoalarm). */
-    private fun ownPlace(): Place {
+    internal fun ownPlace(): Place {
         val wp = PlaceStore.loadWidgetPlace()
         val rich = listOfNotNull(PlaceStore.loadHomePlace(), PlaceStore.loadLastPlace()).firstOrNull { PlaceStore.samePlace(it, wp.place) }
         return rich?.copy(name = wp.name.ifEmpty { rich.name }) ?: wp.place
@@ -55,10 +56,13 @@ object NotifyCheck {
         val config = NotifySettings.config()
         val liveRain = LiveUpdates.isEnabled(LiveKind.RAIN)
         val liveWarning = LiveUpdates.isEnabled(LiveKind.WARNING)
-        val wantNotices = mode == Mode.FULL && config.anyNotice
+        // Server push (FCM) carries the notices: the local check only keeps the ongoing notifications.
+        val serverPush = config.anyNotice && PushRegistrar.isServerActive()
+        val wantNotices = mode == Mode.FULL && config.anyNotice && !serverPush
         if (!wantNotices && !liveRain && !liveWarning) {
             LiveUpdates.endAll(ctx)
-            return@withLock "Nichts eingeschaltet".also { if (mode == Mode.FULL) NotifySettings.recordCheck(now, it) }
+            val text = if (serverPush) "Server-Push aktiv, keine lokale Prüfung nötig" else "Nichts eingeschaltet"
+            return@withLock text.also { if (mode == Mode.FULL) NotifySettings.recordCheck(now, it) }
         }
 
         val place = withContext(Dispatchers.IO) { ownPlace() }
@@ -127,6 +131,7 @@ object NotifyCheck {
 
         val result = buildString {
             append(if (weatherFailed) "Wetter nicht erreichbar" else "OK")
+            if (serverPush) append(" · Meldungen per Server-Push")
             if (wantNotices) {
                 append(" · ")
                 append(if (posted == 1) "1 Meldung" else "$posted Meldungen")

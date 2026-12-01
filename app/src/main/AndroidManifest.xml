@@ -44,6 +44,14 @@
         <receiver
             android:name=".notify.LiveTickReceiver"
             android:exported="false" />
+        <!-- Server push (FCM, data messages only): token registration at push-api, picture notifications. -->
+        <service
+            android:name=".notify.push.WetterMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
         <!-- Widgets (Glance): weather in three starting sizes, moon, lock screen; settings and refresh worker -->
         <activity
             android:name=".widget.WidgetConfigActivity"

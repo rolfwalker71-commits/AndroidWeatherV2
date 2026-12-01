@@ -4,6 +4,7 @@ import ch.rolfwalker.wetter.core.CoreEnv
 import ch.rolfwalker.wetter.core.KeyValueStore
 import ch.rolfwalker.wetter.core.store.NotifyPrefsStore
 import ch.rolfwalker.wetter.core.store.Preferences
+import ch.rolfwalker.wetter.notify.push.PushRegistrar
 import java.time.Instant
 
 /**
@@ -51,7 +52,7 @@ object NotifySettings {
     /** Anything that needs the periodic background check (notices or ongoing notifications). */
     fun needsBackgroundCheck(): Boolean {
         val live = Preferences.liveActivities
-        return config().anyNotice || live.rain || live.warning
+        return (config().anyNotice && !PushRegistrar.isServerActive()) || live.rain || live.warning
     }
 
     val sentLog: SentLog by lazy { SentLog(KeyValueStore.app) }
