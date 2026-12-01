@@ -155,7 +155,7 @@ object Nav {
 
     private val TOPIC_ALIASES: Map<String, TopicID> = mapOf(
         "wind" to TopicID.WIND, "berge" to TopicID.BERGE, "seen" to TopicID.SEEN,
-        "draussen" to TopicID.DRAUSSEN, "draußen" to TopicID.DRAUSSEN, "luft" to TopicID.LUFT,
+        "draussen" to TopicID.DRAUSSEN, "drau\u00DFen" to TopicID.DRAUSSEN, "luft" to TopicID.LUFT,
         "pendeln" to TopicID.PENDELN, "termine" to TopicID.TERMINE, "meldungen" to TopicID.MELDUNGEN,
         "darstellung" to TopicID.DARSTELLUNG,
     )
