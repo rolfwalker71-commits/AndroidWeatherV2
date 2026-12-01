@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_weather_small">Wetter klein</string>
+    <string name="widget_weather_medium">Wetter mittel</string>
+    <string name="widget_weather_large">Wetter gross</string>
+    <string name="widget_moon">Mond</string>
+    <string name="widget_lock_rect">Wetter kompakt</string>
+    <string name="widget_lock_circle">Temperatur rund</string>
+    <string name="widget_desc_weather">Aktuelles Wetter, Stunden und Tage. Ort, Orte zum Durchblättern und Schwerpunkt (Regen, Wind, Sonne, Pollen) wählst du in den Widget-Einstellungen.</string>
+    <string name="widget_desc_moon">Mondphase, Auf- und Untergang und die nächsten Phasen für deinen Ort.</string>
+    <string name="widget_desc_lock_rect">Temperatur, Ort und Regen der nächsten Stunden – auch für den Sperrbildschirm.</string>
+    <string name="widget_desc_lock_circle">Temperatur zwischen Tiefst- und Höchstwert – auch für den Sperrbildschirm.</string>
+</resources>

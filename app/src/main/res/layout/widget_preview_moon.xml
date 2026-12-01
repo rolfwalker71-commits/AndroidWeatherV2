@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picker preview of the moon widget (sample data). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_preview_night" android:orientation="vertical" android:padding="12dp">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="ZÜRICH · MOND" android:textColor="#F2FFFFFF" android:textSize="12sp" android:textStyle="bold" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingTop="6dp"
+        android:text="●" android:textColor="#FFF3E9C6" android:textSize="36sp" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Zunehmender Mond" android:textColor="#FFFFFFFF" android:textSize="12sp" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="78 % beleuchtet" android:textColor="#CCFFFFFF" android:textSize="11sp" />
+</LinearLayout>

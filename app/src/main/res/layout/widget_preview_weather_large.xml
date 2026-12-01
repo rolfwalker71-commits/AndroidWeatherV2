@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picker preview of the large weather widget (sample data). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_preview_sky" android:orientation="vertical" android:padding="13dp">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="ZÜRICH" android:textColor="#F2FFFFFF" android:textSize="12sp" android:textStyle="bold" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-thin" android:text="19°" android:textColor="#FFFFFFFF" android:textSize="48sp" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:background="@drawable/widget_glass" android:padding="10dp"
+        android:text="Trocken bis 22 Uhr\n12 km/h WSW" android:textColor="#FFFFFFFF" android:textSize="12sp" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="10dp"
+        android:text="Heute   12° – 21°\nMo       11° – 19°\nDi        10° – 17°" android:textColor="#FFFFFFFF" android:textSize="14sp" />
+</LinearLayout>
