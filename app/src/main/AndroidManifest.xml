@@ -43,5 +43,40 @@
         <receiver
             android:name=".notify.LiveTickReceiver"
             android:exported="false" />
+        <!-- Widgets (Glance): weather in three starting sizes, moon, lock screen; settings and refresh worker -->
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:label="Widget einrichten">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <receiver android:name=".widget.WeatherSmallReceiver" android:exported="true" android:label="@string/widget_weather_small">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/weather_small_info" />
+        </receiver>
+        <receiver android:name=".widget.WeatherMediumReceiver" android:exported="true" android:label="@string/widget_weather_medium">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/weather_medium_info" />
+        </receiver>
+        <receiver android:name=".widget.WeatherLargeReceiver" android:exported="true" android:label="@string/widget_weather_large">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/weather_large_info" />
+        </receiver>
+        <receiver android:name=".widget.MoonReceiver" android:exported="true" android:label="@string/widget_moon">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/moon_info" />
+        </receiver>
+        <receiver android:name=".widget.LockRectReceiver" android:exported="true" android:label="@string/widget_lock_rect">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/lock_rect_info" />
+        </receiver>
+        <receiver android:name=".widget.LockCircleReceiver" android:exported="true" android:label="@string/widget_lock_circle">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/lock_circle_info" />
+        </receiver>
     </application>
 </manifest>

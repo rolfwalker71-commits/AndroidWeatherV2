@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picker preview of the small weather widget (sample data). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_preview_sky" android:orientation="vertical" android:padding="12dp">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="ZÜRICH" android:textColor="#F2FFFFFF" android:textSize="12sp" android:textStyle="bold" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-thin" android:text="19°" android:textColor="#FFFFFFFF" android:textSize="44sp" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Teilweise bewölkt" android:textColor="#FFFFFFFF" android:textSize="13sp" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="T:12°  H:21°" android:textColor="#FFFFFFFF" android:textSize="11sp" />
+</LinearLayout>

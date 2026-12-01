@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget picker preview: partly cloudy sky (SkyScene.PARTLY). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="270" android:startColor="#FF2F7FD6" android:centerColor="#FF5EA3E8" android:endColor="#FF86BCEF" />
+    <corners android:radius="20dp" />
+</shape>
