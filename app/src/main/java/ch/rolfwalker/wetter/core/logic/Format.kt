@@ -150,7 +150,7 @@ object Format {
     // endregion
     // region Weather values
 
-    fun temp(value: Double): String = "${integer(jsRound(value) + 0.0)}°" // + 0.0 turns -0.0 into 0.0
+    fun temp(value: Double): String = "${integer(jsRound(value))}°"
 
     fun tempExact(value: Double): String = "${oneDecimal(value)}°"
 
