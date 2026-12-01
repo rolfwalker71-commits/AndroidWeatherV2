@@ -63,6 +63,13 @@ private class TimeAxis(val arc: DayArc) {
     private val t1 = arc.points.last().date.toEpochMilli()
     fun fraction(date: Instant): Float = ((date.toEpochMilli() - t0).toFloat() / (t1 - t0).coerceAtLeast(1)).coerceIn(0f, 1f)
     fun contains(date: Instant) = date.toEpochMilli() in t0..t1
+
+    /** The current time on the axis; a "now" a little before the first point (model time rounded up) sits on it. */
+    fun nowMarker(now: Instant): Instant? = when {
+        contains(now) -> now
+        now.toEpochMilli() in (t0 - 30 * 60_000)..t0 -> arc.points.first().date
+        else -> null
+    }
     fun dateAt(fraction: Float): Instant = Instant.ofEpochMilli(t0 + ((t1 - t0) * fraction).toLong())
 }
 
@@ -89,7 +96,7 @@ fun DayArcCard(title: String = "24 Stunden") {
     val rain = BarColors.rain
     val wind = BarColors.wind
     val gust = BarColors.gust
-    val now = store.now.takeIf { axis.contains(it) }
+    val now = axis.nowMarker(store.now)
     val pad = with(androidx.compose.ui.platform.LocalDensity.current) { 14.dp.toPx() }
 
     val select: (Float, Float) -> Unit = { px, width ->
@@ -188,7 +195,7 @@ private fun DrawScope.temperature(
     arc: DayArc, axis: TimeAxis, pad: Float, measurer: TextMeasurer, label: TextStyle,
     ink: Color, muted: Color, primary: Color, card: Color, now: Instant?, selected: DayArc.Point?,
 ) {
-    val topInset = 40.dp.toPx()
+    val topInset = 58.dp.toPx()
     val bottomInset = 24.dp.toPx()
     val chartTop = topInset
     val chartBottom = size.height - bottomInset
@@ -202,9 +209,9 @@ private fun DrawScope.temperature(
     // Sunrise / sunset markers.
     arc.suns.forEach { sun ->
         val sx = x(axis, sun.date, pad)
-        drawLine(muted.copy(alpha = 0.5f), Offset(sx, 18.dp.toPx()), Offset(sx, chartBottom), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 8f)))
+        drawLine(muted.copy(alpha = 0.5f), Offset(sx, 28.dp.toPx()), Offset(sx, chartBottom), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 8f)))
         val r = 5.dp.toPx()
-        val c = Offset(sx, 24.dp.toPx())
+        val c = Offset(sx, 32.dp.toPx())
         drawArc(SunColor, 180f, 180f, true, Offset(c.x - r, c.y - r), Size(2 * r, 2 * r))
         drawLine(SunColor, Offset(c.x - r * 1.6f, c.y + 1), Offset(c.x + r * 1.6f, c.y + 1), 1.5.dp.toPx())
         // Small chevron: up for sunrise, down for sunset.

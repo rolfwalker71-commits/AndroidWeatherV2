@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -344,7 +345,15 @@ private fun Header(onLocate: () -> Unit, collapsible: @Composable () -> Unit, of
 
 @Composable
 private fun BarButton(busy: Boolean, label: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
-    FilledTonalIconButton(onClick = onClick, enabled = !busy) {
+    FilledTonalIconButton(
+        onClick = onClick,
+        enabled = !busy,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
+    ) {
         if (busy) {
             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         } else {

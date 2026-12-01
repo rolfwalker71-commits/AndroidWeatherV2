@@ -33,7 +33,7 @@ fun PrognoseScreen() {
     WxPage {
         val bundle = store.bundle
         if (bundle == null) {
-            if (store.loading || store.locating) PageSkeleton()
+            if (store.error == null) PageSkeleton()
             return@WxPage
         }
         DayArcCard()

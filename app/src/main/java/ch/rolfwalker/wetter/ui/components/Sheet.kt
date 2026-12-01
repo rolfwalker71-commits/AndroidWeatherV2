@@ -1,6 +1,9 @@
 package ch.rolfwalker.wetter.ui.components
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -34,8 +37,9 @@ import androidx.compose.ui.unit.dp
 import ch.rolfwalker.wetter.core.logic.SkyScene
 import ch.rolfwalker.wetter.ui.theme.LocalPanelTint
 import ch.rolfwalker.wetter.ui.theme.LocalWx
-import ch.rolfwalker.wetter.ui.theme.SkyBackdrop
+import ch.rolfwalker.wetter.ui.theme.drawAtmosphere
 import ch.rolfwalker.wetter.ui.theme.WxDimens
+import ch.rolfwalker.wetter.ui.theme.brush
 import ch.rolfwalker.wetter.ui.theme.ink
 import ch.rolfwalker.wetter.ui.theme.stops
 
@@ -64,7 +68,11 @@ fun WxSheet(
         dragHandle = { BottomSheetDefaults.DragHandle(color = (scene?.ink ?: MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.5f)) },
     ) {
         Box {
-            if (scene != null) SkyBackdrop(scene, dark, Modifier.matchParentSize(), intensity = 0.6f)
+            if (scene != null) {
+                // Sky colour over the whole sheet, its atmosphere (clouds, stars, fog) only behind the top part.
+                Box(Modifier.matchParentSize().background(scene.brush(dark)))
+                Canvas(Modifier.fillMaxWidth().height(380.dp)) { drawAtmosphere(scene, 0.6f) }
+            }
             CompositionLocalProvider(
                 LocalContentColor provides (scene?.ink ?: MaterialTheme.colorScheme.onSurface),
                 LocalPanelTint provides null,
@@ -94,7 +102,12 @@ fun WxSheet(
                                     containerColor = Color.White.copy(alpha = 0.2f),
                                     contentColor = scene.ink,
                                 )
-                            } else IconButtonDefaults.filledTonalIconButtonColors(),
+                            } else {
+                                IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                )
+                            },
                         ) { Icon(Icons.Rounded.Close, "Schliessen") }
                     }
                     content()

@@ -12,7 +12,7 @@ fun WocheScreen() {
     val store = WetterApp.instance.weatherStore
     WxPage { wide ->
         if (store.bundle == null) {
-            if (store.loading || store.locating) PageSkeleton()
+            if (store.error == null) PageSkeleton()
             return@WxPage
         }
         val mountains: @Composable () -> Unit = {
