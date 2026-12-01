@@ -198,7 +198,7 @@ private fun AppShell(ui: UiState) {
             if (rail) NavRail(ui)
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 SkyWash(if (skyPage) scene else null, dark)
-                CompositionLocalProvider(LocalPanelTint provides if (skyPage) scene?.panelTint else null) {
+                CompositionLocalProvider(LocalPanelTint provides if (skyPage) scene.panelTint else null) {
                     ShellContent(ui, rail, onLocate = {
                         if (location.hasPermission) store.locate() else requestLocation()
                     })

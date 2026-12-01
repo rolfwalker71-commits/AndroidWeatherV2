@@ -11,7 +11,7 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Commute
-import androidx.compose.material.icons.rounded.CompareArrows
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Hiking
@@ -96,7 +96,7 @@ fun AppIconName.vector(filled: Boolean = false): ImageVector = when (this) {
     AppIconName.SNOW -> Icons.Rounded.AcUnit
     AppIconName.MOON -> Icons.Rounded.Bedtime
     AppIconName.NOWCAST -> Icons.Rounded.Umbrella
-    AppIconName.VERGLEICH -> Icons.Rounded.CompareArrows
+    AppIconName.VERGLEICH -> Icons.AutoMirrored.Rounded.CompareArrows
     AppIconName.HOME -> Icons.Rounded.Home
 }
 
