@@ -18,7 +18,9 @@ sh scripts/release.sh 2026120102 "Was ist neu"   # bauen, APK nach apk/, committ
 
 ## Entscheide
 
-- **Kein Server-Push** (Entscheid des Nutzers): Der `push-api` kann nur APNs/Web-Push. Regen, Warnungen und Pollen prüft die App selbst per WorkManager im Hintergrund und meldet lokal. FCM kann später dazukommen.
+- **Server-Push über FCM, lokale Prüfung als Rückfall** (Vertrag `docs/server/FCM.md`): Die App meldet FCM-Token, clientId, Einstellungen und eigenen Ort beim `push-api` an (`notify/push/`). Hat der Server die Anmeldung angenommen und `hasFcm: true` gemeldet, kommen Regen, Warnungen, Tagesbericht und Pollen per Datennachricht vom Server und die WorkManager-Prüfung lässt diese Meldungen weg (die laufende Mitteilung bleibt lokal). Ohne Play-Dienste, ohne Token, bei Server ohne FCM (404 → «Server noch ohne FCM») oder fehlgeschlagener Erstanmeldung prüft die App wie bisher selbst. Ruhezeiten und Warnstufe filtert das Gerät.
+- **Firebase-Konfiguration:** `app/google-services.json` (Projekt `multiple-c08d8`) ist gitignored. Fehlt sie (frischer Klon), überspringt `app/build.gradle.kts` das google-services-Plug-in mit Warnung: die App baut, hat `BuildConfig.HAS_FIREBASE = false` und nur die lokale Prüfung. `scripts/build-apk.sh` (und damit `release.sh`) bricht ohne die Datei ab, damit kein Release ohne Server-Push entsteht.
+- **FCM-Debug** (nur Debug-Build): `adb shell am broadcast -n ch.rolfwalker.wetter/.notify.push.FcmDebugReceiver --es sample rain` (rain|storm|warning|brief|pollen|test|frost, oder `--es payload '<JSON>'`, `--es sample token` loggt Token + Anmeldung); Log `adb logcat -s WetterFCM`.
 - **Live Activity → laufende Mitteilung**, ab Android 16 als Live Update (promoted ongoing), lokal aktualisiert.
 - **Karte:** osmdroid (OpenStreetMap, ohne API-Schlüssel) mit den Radar-Kacheln wie in iOS (`Radar.swift`).
 - **Standort:** `LocationManager`, keine Google-Play-Dienste.
@@ -39,6 +41,7 @@ Paket `ch.rolfwalker.wetter`, ein Modul. Details zur Datenschicht in `docs/CORE.
 - `core/`: `model` (Port von `Models.swift`), `api` (Open-Meteo, MeteoSchweiz, BAFU-Seen, RainViewer-Radar, push-api nur GET für Warnungen/Lawinen), `logic` (gesamte iOS-Logik inkl. Kartenmodelle, `PlaceTime`, `Format`, `SkyScene`), `store` (`WeatherStore`, `AppSettings`, `PlaceStore`, `Preferences`, Standort, Kalender). Stores als Singletons auf `WetterApp.instance`.
 - `ui/`: `MainActivity` (singleTop, Extras `section/topic/day/moon` von Widgets und Mitteilungen), `AppShell`, `components/`, `theme/` (Material 3, Himmelsfarben, `SkyBackdrop`), `screens/` (jetzt, prognose, woche, luft, radar (osmdroid), orte, mehr, topics, settings, onboarding).
 - `widget/`: Glance-Widgets Wetter (klein/mittel/gross, Schwerpunkt, Orte durchblättern), Mond, Sperrbildschirm; `WidgetConfigActivity`; Debug-Helfer `WidgetDebugActivity` nur im Debug-Build.
-- `notify/`: WorkManager-Prüfung alle 15 Min (Regen bald, Warnungen, Tagesbericht, Pollen, Ruhezeiten), Bild-Mitteilungen (`NoticeRenderer`), laufende Mitteilung/Live Update (`LiveUpdates`), Abschnitt «Meldungen».
+- `notify/`: WorkManager-Prüfung alle 15 Min (Regen bald, Warnungen, Tagesbericht, Pollen, Ruhezeiten), Bild-Mitteilungen (`NoticeRenderer`), laufende Mitteilung/Live Update (`LiveUpdates`), Abschnitt «Meldungen» mit «Zustellung prüfen».
+- `notify/push/`: FCM — `WetterMessagingService` + `ServerPushHandler` (Payload `noticePayload` → `FcmPayload` → `Notifier`), `PushRegistrar` (Anmeldung, `PushSyncWorker`, `PushStore`), `PushRoute` (Entscheid Server/lokal), `FcmApi` (`/v1/fcm-devices*`), `PushDiagnostics`.
 - `update/`: In-App-Update aus den GitHub-Releases.
 - Tests: `app/src/test` (JVM), Erwartungswerte aus den iOS-LogicTests.

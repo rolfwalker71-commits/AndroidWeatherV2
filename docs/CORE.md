@@ -124,7 +124,7 @@ val change = Proactivity.diffForecastSnapshots(Proactivity.loadForecastSnapshot(
 
 ## Nicht portiert / Unterschiede zu iOS
 
-- Push-Registrierung, APNs, Live-Activity-Tokens (kein Server-Push, siehe CLAUDE.md).
+- APNs und Live-Activity-Tokens. Server-Push läuft über FCM (`notify/push/`, Vertrag `docs/server/FCM.md`); `core.api.PushApi` bleibt GET-only, die FCM-Endpunkte liegen in `notify.push.FcmApi`.
 - `WidgetBridge` entfällt: Widgets lesen `PlaceStore.loadWidgetPlace()`, `Preferences.windUnit` und die Favoriten direkt.
 - Kalendertermine haben unter Android keine aufgelösten Koordinaten (`latitude/longitude` = `null`).
 - Farben der Himmelsszenen (`SkyScene`-Palette) liegen in `ui/theme`.
