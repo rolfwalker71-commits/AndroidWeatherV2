@@ -209,7 +209,7 @@ object PushRegistrar {
             return "Kein FCM-Token: $text"
         }
         val before = PushStore.update { it.copy(token = token) }
-        if (before.registeredToken == null || before.token != token) Log.i(TAG, "token ${shortToken(token)}")
+        if (before.registeredToken != token) Log.d(TAG, "token ${shortToken(token)}")
         val prefs = serverPrefs()
         val any = anyTopic(prefs)
         val place = place()
