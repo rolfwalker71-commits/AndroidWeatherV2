@@ -120,7 +120,8 @@ object PlaceTime {
         if (m !in 1..12 || d !in 1..31) return null
         var hour = 0
         var minute = 0
-        var seconds = 0.0
+        var seconds = 0
+        var nanos = 0L
         var offset = 0
         if (n > 10) {
             if (!(iso[10] == 'T' || iso[10] == ' ') || n < 16) return null
@@ -130,14 +131,14 @@ object PlaceTime {
             var i = 16
             if (i < n && iso[i] == ':') {
                 if (i + 3 > n) return null
-                seconds = (digits(iso, i + 1, 2) ?: return null).toDouble()
+                seconds = digits(iso, i + 1, 2) ?: return null
                 i += 3
                 if (i < n && iso[i] == '.') {
                     i += 1
-                    var scale = 0.1
+                    var scale = 100_000_000L
                     var any = false
                     while (i < n && iso[i].isAsciiDigit()) {
-                        seconds += (iso[i] - '0') * scale
+                        nanos += (iso[i] - '0') * scale
                         scale /= 10
                         i += 1
                         any = true
@@ -164,8 +165,8 @@ object PlaceTime {
                 }
             }
         }
-        val days = daysFromCivil(y, m, d).toDouble()
-        return instantOfSeconds(days * 86_400 + hour * 3600 + minute * 60 + seconds - offset)
+        val epoch = daysFromCivil(y, m, d) * 86_400L + hour * 3600 + minute * 60 + seconds - offset
+        return Instant.ofEpochSecond(epoch, nanos)
     }
 
     /**
