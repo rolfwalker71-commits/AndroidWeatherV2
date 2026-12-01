@@ -86,6 +86,7 @@ class WidgetDebugActivity : Activity() {
             Triple("weather", WeatherMediumWidget(), listOf(
                 DpSize(110.dp, 110.dp), DpSize(170.dp, 170.dp), DpSize(250.dp, 110.dp), DpSize(330.dp, 180.dp),
                 DpSize(250.dp, 260.dp), DpSize(330.dp, 380.dp), DpSize(330.dp, 440.dp),
+                DpSize(353.dp, 115.dp), DpSize(353.dp, 190.dp), DpSize(353.dp, 265.dp), DpSize(353.dp, 340.dp),
             )),
             Triple("moon", MoonWidget(), listOf(DpSize(110.dp, 110.dp), DpSize(170.dp, 170.dp), DpSize(330.dp, 160.dp), DpSize(330.dp, 380.dp), DpSize(250.dp, 260.dp))),
             Triple("lockrect", LockRectWidget(), listOf(DpSize(180.dp, 60.dp), DpSize(250.dp, 70.dp))),

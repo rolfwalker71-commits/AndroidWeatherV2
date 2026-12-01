@@ -538,7 +538,7 @@ private fun ColumnScope.SmallWeather(ctx: Context, m: WeatherModel, theme: SkyTh
 private fun ColumnScope.MediumWeather(ctx: Context, m: WeatherModel, theme: SkyTheme, cw: Float, ch: Float) {
     val fs = ctx.resources.configuration.fontScale
     val hoursH = hourRowHeight(ctx, m, wind = false)
-    val showHours = ch - hoursH - 6 >= 84
+    val showHours = ch - hoursH - 6 >= 64
     val topH = ch - if (showHours) hoursH + 6 else 0f
     val panelW = min(170f, cw * 0.52f)
     val leftW = cw - panelW - 10
@@ -577,8 +577,13 @@ private fun ColumnScope.MediumWeather(ctx: Context, m: WeatherModel, theme: SkyT
 @Composable
 private fun ColumnScope.LargeWeather(ctx: Context, m: WeatherModel, theme: SkyTheme, cw: Float, ch: Float) {
     val fs = ctx.resources.configuration.fontScale
-    val tempSp = if (ch >= 320) 54f else 44f
-    val headerH = max(lineDp(ctx, 12f) + tempSp * LINE_FACTOR * fs + lineDp(ctx, 12f), 34 + 2 * lineDp(ctx, 12f))
+    val compact = ch < 300
+    val tempSp = if (ch >= 320) 54f else if (compact) 36f else 44f
+    val headerH = if (compact) {
+        max(lineDp(ctx, 12f) + tempSp * LINE_FACTOR * fs, 26 + 2 * lineDp(ctx, 12f))
+    } else {
+        max(lineDp(ctx, 12f) + tempSp * LINE_FACTOR * fs + lineDp(ctx, 12f), 34 + 2 * lineDp(ctx, 12f))
+    }
     val dayH = dayRowHeight(ctx)
     data class Plan(val bar: Float, val axis: Boolean, val wind: Boolean, val hours: Boolean)
     val plans = listOf(
@@ -590,7 +595,7 @@ private fun ColumnScope.LargeWeather(ctx: Context, m: WeatherModel, theme: SkyTh
     val rest = ch - used(plan) - 13
     val days = if (rest >= 2 * dayH) min(5, (rest / dayH).toInt()).coerceAtMost(m.days.size) else 0
 
-    LargeHeader(ctx, m, theme, cw, tempSp)
+    LargeHeader(ctx, m, theme, cw, tempSp, compact)
     Spacer(GlanceModifier.height(6.dp))
     StoryPanel(ctx, m, theme, cw, ch - headerH - 6, barMax = plan.bar, axis = plan.axis, amount = true, lines = 4)
     if (plan.hours) {
@@ -606,7 +611,7 @@ private fun ColumnScope.LargeWeather(ctx: Context, m: WeatherModel, theme: SkyTh
 }
 
 @Composable
-private fun LargeHeader(ctx: Context, m: WeatherModel, theme: SkyTheme, cw: Float, tempSp: Float) {
+private fun LargeHeader(ctx: Context, m: WeatherModel, theme: SkyTheme, cw: Float, tempSp: Float, compact: Boolean) {
     val label = WMO.label(m.now.code, m.now.isDay)
     val hl = highLow(m.today)
     val rightW = min(cw * 0.48f, max(TextFit.widthDp(ctx, label, 12f), hl?.let { TextFit.widthDp(ctx, it, 12f) } ?: 0f) + 4)
@@ -617,11 +622,11 @@ private fun LargeHeader(ctx: Context, m: WeatherModel, theme: SkyTheme, cw: Floa
             HeroTemperature(ctx, m.now.temperature, tempSp, leftW, theme)
             val feels = m.now.feelsLike
             val text = if (kotlin.math.abs(feels - m.now.temperature) >= 1) "Gefühlt ${Format.temp(feels)}" else " "
-            T(text, 12f, theme.text(0.85f))
+            if (!compact) T(text, 12f, theme.text(0.85f))
         }
         Spacer(GlanceModifier.defaultWeight())
         Column(horizontalAlignment = Alignment.End) {
-            Glyph(ctx, m.now.code, m.now.isDay, 34f, theme)
+            Glyph(ctx, m.now.code, m.now.isDay, if (compact) 26f else 34f, theme)
             Spacer(GlanceModifier.height(2.dp))
             T(label, TextFit.sp(ctx, label, rightW, 12f, 0.75f), theme.text(), align = TextAlign.End)
             if (hl != null) T(hl, TextFit.sp(ctx, hl, rightW, 12f, 0.8f), theme.text(0.85f), align = TextAlign.End)

@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -122,6 +123,9 @@ fun WetterTheme(mode: ThemeMode = ThemeMode.SYSTEM, dynamic: Boolean = false, co
         isDark = dark,
     )
     androidx.compose.runtime.CompositionLocalProvider(LocalWx provides extra) {
-        MaterialTheme(colorScheme = scheme, typography = WxTypography, content = content)
+        MaterialTheme(colorScheme = scheme, typography = WxTypography) {
+            // Surface provides LocalContentColor (onBackground); without it Text stays black in dark mode.
+            Surface(color = scheme.background, contentColor = scheme.onBackground, content = content)
+        }
     }
 }

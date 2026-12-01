@@ -102,7 +102,7 @@ fun CurrentHero(
         ) {
             SkyBackdrop(scene, dark, Modifier.matchParentSize())
             CompositionLocalProvider(LocalContentColor provides scene.ink) {
-                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Header(model, wide)
                     Now(model, wide)
                     Meta(model, scene.tileFill)
@@ -125,24 +125,24 @@ private fun Header(model: CurrentHeroModel, wide: Boolean) {
             Text(model.refreshStatus, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.alpha(0.78f))
             Text(
                 model.placeName,
-                fontSize = if (wide) 30.sp else 24.sp,
+                fontSize = if (wide) 26.sp else 22.sp,
                 fontWeight = FontWeight.SemiBold,
-                lineHeight = if (wide) 34.sp else 28.sp,
+                lineHeight = if (wide) 30.sp else 26.sp,
                 modifier = Modifier.semantics { heading() },
             )
             Text(model.placeLabel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.alpha(0.78f))
         }
-        WeatherIcon(model.glyph, size = if (wide) 80.dp else 64.dp, onSky = true, contentDescription = model.conditionLabel)
+        WeatherIcon(model.glyph, size = if (wide) 64.dp else 52.dp, onSky = true, contentDescription = model.conditionLabel)
     }
 }
 
 @Composable
 private fun Now(model: CurrentHeroModel, wide: Boolean) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 model.temperature,
-                style = HeroTemperatureStyle.copy(fontSize = if (wide) 104.sp else 84.sp, lineHeight = if (wide) 108.sp else 88.sp),
+                style = HeroTemperatureStyle.copy(fontSize = if (wide) 84.sp else 64.sp, lineHeight = if (wide) 88.sp else 68.sp),
                 maxLines = 1,
             )
             Column {
@@ -179,7 +179,7 @@ private fun Details(details: CurrentHeroModel.Details, open: Boolean, fill: andr
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             Modifier
-                .heightIn(min = 36.dp)
+                .heightIn(min = 32.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(role = Role.Button, onClickLabel = "Regen, Wind und weitere Werte", onClick = onToggle)
                 .semantics { stateDescription = if (open) "ausgeklappt" else "eingeklappt" }
@@ -244,11 +244,11 @@ private fun Footer(model: CurrentHeroModel, place: Place) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         model.todayRange?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.alpha(0.78f)) }
         Spacer(Modifier.weight(1f))
-        IconButton(onClick = { store.toggleFavorite(place) }, modifier = Modifier.padding(end = 0.dp)) {
+        IconButton(onClick = { store.toggleFavorite(place) }, modifier = Modifier.size(40.dp)) {
             Icon(
                 if (favored) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                 if (favored) "Favorit entfernen" else "Als Favorit speichern",
-                Modifier.size(26.dp),
+                Modifier.size(24.dp),
             )
         }
     }

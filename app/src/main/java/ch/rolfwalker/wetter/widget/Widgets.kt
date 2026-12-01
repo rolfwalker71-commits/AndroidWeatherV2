@@ -55,6 +55,7 @@ internal enum class WidgetKind { WEATHER, MOON, LOCK_RECT, LOCK_CIRCLE }
 private val WeatherSizes = setOf(
     DpSize(110.dp, 110.dp), DpSize(180.dp, 110.dp), DpSize(250.dp, 110.dp), DpSize(250.dp, 180.dp),
     DpSize(250.dp, 260.dp), DpSize(300.dp, 360.dp), DpSize(300.dp, 420.dp),
+    DpSize(330.dp, 110.dp), DpSize(330.dp, 180.dp), DpSize(330.dp, 250.dp), DpSize(330.dp, 330.dp),
 )
 private val MoonSizes = setOf(DpSize(110.dp, 110.dp), DpSize(250.dp, 110.dp), DpSize(250.dp, 260.dp))
 
