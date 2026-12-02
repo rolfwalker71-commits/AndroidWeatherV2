@@ -196,14 +196,8 @@ private fun DrawScope.lightning() {
     drawPath(bolt, Color(0x47FFF2B0))
 }
 
+/** Fog as a soft haze: a gentle lightening towards the bottom and a few very faint, wide patches (no hard edges). */
 private fun DrawScope.fogBanks(rnd: Rnd) {
-    for (i in 0 until 4) {
-        val height = size.height * rnd.next(0.1f, 0.16f)
-        val y = (i + 0.4f) / 4 * size.height
-        val x = rnd.next(-0.3f, 0.1f) * size.width
-        drawRoundRect(
-            Color.White.copy(alpha = rnd.next(0.1f, 0.2f)),
-            Offset(x, y), Size(size.width * rnd.next(0.9f, 1.3f), height), CornerRadius(height / 2),
-        )
-    }
+    drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0f), Color.White.copy(alpha = 0.12f)), startY = size.height * 0.2f, endY = size.height))
+    clouds(2, 0.07f, rnd)
 }

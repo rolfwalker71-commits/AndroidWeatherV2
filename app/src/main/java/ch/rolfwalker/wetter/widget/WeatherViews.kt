@@ -132,8 +132,8 @@ private fun PlaceTitle(
     val name = place.name.uppercase()
     val fixed = (if (place.isCurrentLocation) icon + 3 else 0f) + (if (cycles) icon + 3 else 0f) + stampW
     val nameMax = (maxW - fixed).coerceAtLeast(24f)
-    val nameSp = TextFit.sp(ctx, name, nameMax, size, 0.7f, bold = true)
-    val nameW = min(TextFit.widthDp(ctx, name, nameSp, bold = true) + 2, nameMax)
+    val nameSp = TextFit.sp(ctx, name, nameMax - 8, size, 0.55f, bold = true)
+    val nameW = min(TextFit.widthDp(ctx, name, nameSp, bold = true) + 8, nameMax)
     Row(verticalAlignment = Alignment.CenterVertically) {
         var nameRow: GlanceModifier = GlanceModifier
         if (cycles) nameRow = nameRow.clickable(Widgets.cycle())
@@ -540,7 +540,7 @@ private fun ColumnScope.MediumWeather(ctx: Context, m: WeatherModel, theme: SkyT
     val hoursH = hourRowHeight(ctx, m, wind = false)
     val showHours = ch - hoursH - 6 >= 64
     val topH = ch - if (showHours) hoursH + 6 else 0f
-    val panelW = min(170f, cw * 0.52f)
+    val panelW = min(150f, cw * 0.45f)
     val leftW = cw - panelW - 10
     val title = lineDp(ctx, 12f)
     val line = lineDp(ctx, 12f)
