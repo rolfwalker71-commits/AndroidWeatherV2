@@ -43,7 +43,7 @@ import java.util.concurrent.TimeUnit
 /*
  * Home and lock screen widgets (port of WeatherWidget.swift, MoonWidget.swift, WidgetActions.swift).
  * iOS: one widget kind per topic with several families. Android: the weather widget is offered in three
- * starting sizes (one resizable layout with SizeMode.Responsive each), the moon widget once (resizable), and the
+ * starting sizes (one resizable layout with SizeMode.Exact each: layouts use the real widget size), the moon widget once (resizable), and the
  * lock screen accessories (rectangular, circular) as own widgets with the "keyguard" category.
  * Data: a periodic worker (30 min) fetches the lite forecast of every configured place into the widget cache;
  * rendering only reads caches, so widgets keep working offline with the last data.
@@ -51,16 +51,9 @@ import java.util.concurrent.TimeUnit
 
 internal enum class WidgetKind { WEATHER, MOON, LOCK_RECT, LOCK_CIRCLE }
 
-/** Responsive buckets: small, wide small, medium, tall medium, large, extra tall. */
-private val WeatherSizes = setOf(
-    DpSize(110.dp, 110.dp), DpSize(180.dp, 110.dp), DpSize(250.dp, 110.dp), DpSize(250.dp, 180.dp),
-    DpSize(250.dp, 260.dp), DpSize(300.dp, 360.dp), DpSize(300.dp, 420.dp),
-    DpSize(330.dp, 110.dp), DpSize(330.dp, 180.dp), DpSize(330.dp, 250.dp), DpSize(330.dp, 330.dp),
-)
-private val MoonSizes = setOf(DpSize(110.dp, 110.dp), DpSize(250.dp, 110.dp), DpSize(250.dp, 260.dp))
 
 open class WeatherWidget : GlanceAppWidget() {
-    override val sizeMode: SizeMode = SizeMode.Responsive(WeatherSizes)
+    override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) = provide(context, id, WidgetKind.WEATHER)
 }
@@ -70,7 +63,7 @@ class WeatherMediumWidget : WeatherWidget()
 class WeatherLargeWidget : WeatherWidget()
 
 class MoonWidget : GlanceAppWidget() {
-    override val sizeMode: SizeMode = SizeMode.Responsive(MoonSizes)
+    override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) = provide(context, id, WidgetKind.MOON)
 }
