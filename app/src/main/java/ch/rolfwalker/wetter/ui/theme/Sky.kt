@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import ch.rolfwalker.wetter.core.logic.SkyScene
 import kotlin.math.cos
 import kotlin.math.max
@@ -101,12 +102,12 @@ fun DrawScope.drawAtmosphere(scene: SkyScene, intensity: Float) {
     val rnd = Rnd((w * 7 + h * 13).toLong() + 11)
     when (scene) {
         SkyScene.CLEAR -> sun(reach, strong = true)
-        SkyScene.PARTLY -> { sun(reach, strong = false); clouds(3, 0.2f, rnd) }
+        SkyScene.PARTLY -> { sun(reach, strong = false); clouds(2, 0.07f, rnd) }
         SkyScene.NIGHT -> { moonGlow(reach); stars((34 * intensity).toInt() + 6, rnd) }
-        SkyScene.CLOUD -> clouds(4, 0.16f, rnd)
-        SkyScene.RAIN -> { clouds(3, 0.1f, rnd); streaks((34 * intensity).toInt() + 6, 0.2f, rnd) }
-        SkyScene.STORM -> { clouds(3, 0.08f, rnd); streaks((30 * intensity).toInt() + 6, 0.16f, rnd); lightning() }
-        SkyScene.HAIL -> { clouds(3, 0.08f, rnd); flakes((26 * intensity).toInt() + 6, 1.3f, 2.8f, 0.5f, rnd); streaks((12 * intensity).toInt() + 3, 0.14f, rnd) }
+        SkyScene.CLOUD -> clouds(3, 0.07f, rnd)
+        SkyScene.RAIN -> { clouds(2, 0.04f, rnd); streaks((34 * intensity).toInt() + 6, 0.2f, rnd) }
+        SkyScene.STORM -> { clouds(2, 0.03f, rnd); streaks((30 * intensity).toInt() + 6, 0.16f, rnd); lightning() }
+        SkyScene.HAIL -> { clouds(2, 0.03f, rnd); flakes((26 * intensity).toInt() + 6, 1.3f, 2.8f, 0.5f, rnd); streaks((12 * intensity).toInt() + 3, 0.14f, rnd) }
         SkyScene.SNOW -> flakes((40 * intensity).toInt() + 8, 0.9f, 2.8f, 0.75f, rnd)
         SkyScene.FOG -> fogBanks(rnd)
     }
@@ -155,11 +156,16 @@ private fun DrawScope.clouds(count: Int, alpha: Float, rnd: Rnd) {
         val height = width * rnd.next(0.22f, 0.34f)
         val x = rnd.next(-0.1f, 0.7f) * size.width
         val y = (i + rnd.next(0.1f, 0.7f)) / count * size.height * 0.9f
-        val c = Offset(x + width / 2, y + height / 2)
-        drawOval(
-            Brush.radialGradient(listOf(Color.White.copy(alpha = alpha), Color.White.copy(alpha = 0f)), c, width / 2),
-            Offset(x, y), Size(width, height),
-        )
+        // A circular gradient squashed to an ellipse, so the patch fades out on every side (no hard edge).
+        withTransform({
+            translate(x + width / 2, y + height / 2)
+            scale(1f, height / width, pivot = Offset.Zero)
+        }) {
+            drawCircle(
+                Brush.radialGradient(0f to Color.White.copy(alpha = alpha), 1f to Color.White.copy(alpha = 0f), center = Offset.Zero, radius = width / 2),
+                width / 2, Offset.Zero,
+            )
+        }
     }
 }
 
@@ -198,6 +204,6 @@ private fun DrawScope.lightning() {
 
 /** Fog as a soft haze: a gentle lightening towards the bottom and a few very faint, wide patches (no hard edges). */
 private fun DrawScope.fogBanks(rnd: Rnd) {
-    drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0f), Color.White.copy(alpha = 0.12f)), startY = size.height * 0.2f, endY = size.height))
-    clouds(2, 0.07f, rnd)
+    drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0f), Color.White.copy(alpha = 0.05f)), startY = size.height * 0.2f, endY = size.height))
+    clouds(2, 0.03f, rnd)
 }

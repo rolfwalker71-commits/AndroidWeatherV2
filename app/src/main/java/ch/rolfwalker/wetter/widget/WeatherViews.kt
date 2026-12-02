@@ -540,8 +540,9 @@ private fun ColumnScope.MediumWeather(ctx: Context, m: WeatherModel, theme: SkyT
     val hoursH = hourRowHeight(ctx, m, wind = false)
     val showHours = ch - hoursH - 6 >= 64
     val topH = ch - if (showHours) hoursH + 6 else 0f
-    val panelW = min(150f, cw * 0.45f)
-    val leftW = cw - panelW - 10
+    // Left block just wide enough for place, temperature and condition; the panel takes the rest, flush right.
+    val leftW = (cw * 0.38f).coerceIn(112f, 150f)
+    val panelW = cw - leftW - 10
     val title = lineDp(ctx, 12f)
     val line = lineDp(ctx, 12f)
     val minTemp = 24f * LINE_FACTOR * fs
