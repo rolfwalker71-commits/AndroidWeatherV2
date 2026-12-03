@@ -22,13 +22,13 @@ FCM HTTP v1, **nur Daten** (kein `notification`-Block), damit die App die Mittei
 ```json
 { "message": {
     "token": "<fcm token>",
-    "android": { "priority": "HIGH|NORMAL", "ttl": "<notice.ttl>s", "collapse_key": "<category>" },
+    "android": { "priority": "HIGH", "ttl": "<notice.ttl>s", "collapse_key": "<category>" },
     "data": { "payload": "<JSON.stringify(noticePayload(notice))>" }
 } }
 ```
 
 `payload` ist genau das Objekt aus `send.js` `noticePayload()` (title, body, url, tag, category, timestamp, ios inkl. `wx`-Grafikdaten, urgency, ttl).
-`priority` ist `HIGH` bei `urgency: "high"` (Regen bald, Warnungen), sonst `NORMAL`.
+`priority` ist immer `HIGH`: jede Meldung wird angezeigt, und `NORMAL` würde im Doze-Modus liegen bleiben und ablaufen.
 Tote Tokens (`UNREGISTERED`, `INVALID_ARGUMENT` beim Token) werden gelöscht, sonst Zustellung protokolliert wie bei APNs.
 
 ## Server-Konfiguration

@@ -10,7 +10,7 @@ Web-Push und iPhone-Push bleiben unverändert. Ohne Dienstkonto ist FCM einfach 
 2. **Endpunkte:** `POST`/`DELETE /v1/fcm-devices`, `POST /v1/fcm-devices/status`, `POST /v1/fcm-devices/test`; `GET /v1/status` meldet `hasFcm`.
 3. **`src/fcm.js`:** liest das Dienstkonto aus `FCM_SERVICE_ACCOUNT`, holt das OAuth2-Zugriffstoken per selbst signiertem JWT
    (RS256, `node:crypto`, ohne neue npm-Pakete) und cacht es bis 5 Minuten vor Ablauf. Versand als reine Datennachricht
-   (`data.payload` = `noticePayload()` als JSON), `HIGH` bei dringenden Meldungen, sonst `NORMAL`, `ttl` und `collapse_key` aus der Meldung.
+   (`data.payload` = `noticePayload()` als JSON), immer Priorität `HIGH`, `ttl` und `collapse_key` aus der Meldung.
 4. **Worker:** Android-Geräte bekommen dieselben Meldungen nach denselben Regeln und Cooldowns wie Browser und iPhones (keine Live Activities).
    Tote Tokens (`UNREGISTERED`, ungültiges Token) werden gelöscht, andere Fehler im Gerätestatus vermerkt.
 5. **`docker-compose.yml`:** Variable `FCM_SERVICE_ACCOUNT` und Volume `./fcm:/run/fcm:ro`, analog zum APNs-Schlüssel.
