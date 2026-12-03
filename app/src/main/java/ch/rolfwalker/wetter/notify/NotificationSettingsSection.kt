@@ -212,9 +212,21 @@ fun NotificationSettingsSection() {
         }
 
         HorizontalDivider()
+        var lockScreen by remember { mutableStateOf(NotifySettings.lockScreen) }
+        ToggleRow(
+            "Auf dem Sperrbildschirm anzeigen",
+            "Gilt für Meldungen und die laufende Mitteilung. Die Android-Einstellungen für den Sperrbildschirm haben Vorrang.",
+            lockScreen,
+        ) {
+            lockScreen = it
+            NotifySettings.lockScreen = it
+        }
+        TextButton(onClick = { openNotificationSettings(context) }) { Text("Android-Mitteilungseinstellungen öffnen") }
+
+        HorizontalDivider()
         ToggleRow(
             "Ruhezeiten",
-            "Keine Meldungen in dieser Zeit, ausser orangen und roten Unwetterwarnungen und Gewittern. Zurückgehaltene Warnungen folgen danach.",
+            "Keine Meldungen in dieser Zeit, ausser orangen und roten Unwetterwarnungen und Gewittern. Zurückgehaltene Meldungen folgen danach, solange sie noch gültig sind.",
             quiet.enabled,
         ) {
             quiet = quiet.copy(enabled = it)

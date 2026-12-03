@@ -92,7 +92,7 @@ object Notifier {
             .setShowWhen(true)
             .setCategory(if (notice.kind == NoticeKind.WARNING) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_STATUS)
             .setPriority(if (notice.urgent || notice.kind == NoticeKind.RAIN) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotifySettings.visibility)
         if (thumb != null) builder.setLargeIcon(thumb)
         if (picture != null) {
             builder.setStyle(

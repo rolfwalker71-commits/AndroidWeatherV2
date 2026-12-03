@@ -30,6 +30,13 @@ data class QuietHours(val enabled: Boolean, val start: Int, val end: Int) {
         val t = at.atZone(zone)
         return isQuiet(t.hour * 60 + t.minute)
     }
+
+    /** The next moment after [at] at which the quiet hours end. */
+    fun endAfter(at: Instant, zone: ZoneId = ZoneId.systemDefault()): Instant {
+        val t = at.atZone(zone)
+        val today = t.toLocalDate().atTime(end / 60, end % 60).atZone(zone)
+        return (if (today.toInstant().isAfter(at)) today else t.toLocalDate().plusDays(1).atTime(end / 60, end % 60).atZone(zone)).toInstant()
+    }
 }
 
 /** What the user switched on, plus the Android-only extras (warning level, brief time, quiet hours). */

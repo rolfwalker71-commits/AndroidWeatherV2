@@ -14,6 +14,7 @@ import java.time.Instant
 object NotifySettings {
     private const val WARNING_LEVEL = "notify.warningMinLevel"
     private const val BRIEF_MINUTE = "notify.briefMinute"
+    private const val LOCK_SCREEN = "notify.lockScreen"
     private const val QUIET_ON = "notify.quiet.enabled"
     private const val QUIET_START = "notify.quiet.start"
     private const val QUIET_END = "notify.quiet.end"
@@ -30,6 +31,14 @@ object NotifySettings {
     var briefMinute: Int
         get() = prefs.getInt(BRIEF_MINUTE, 7 * 60)
         set(value) = prefs.edit().putInt(BRIEF_MINUTE, Math.floorMod(value, 24 * 60)).apply()
+
+    /** Notices and the ongoing notification may appear on the lock screen. */
+    var lockScreen: Boolean
+        get() = prefs.getBoolean(LOCK_SCREEN, true)
+        set(value) = prefs.edit().putBoolean(LOCK_SCREEN, value).apply()
+
+    val visibility: Int
+        get() = if (lockScreen) android.app.Notification.VISIBILITY_PUBLIC else android.app.Notification.VISIBILITY_SECRET
 
     var quiet: QuietHours
         get() = QuietHours(prefs.getBoolean(QUIET_ON, true), prefs.getInt(QUIET_START, 22 * 60), prefs.getInt(QUIET_END, 7 * 60))

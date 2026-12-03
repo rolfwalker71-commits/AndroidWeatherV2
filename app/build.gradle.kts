@@ -32,7 +32,7 @@ android {
         applicationId = "ch.rolfwalker.wetter"
         minSdk = 28
         targetSdk = 36
-        versionCode = 2026120203
+        versionCode = 2026120301
         versionName = "2.0"
         // In-app update: latest GitHub release of this repository
         buildConfigField("boolean", "HAS_FIREBASE", hasGoogleServices.toString())
