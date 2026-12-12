@@ -32,8 +32,8 @@ android {
         applicationId = "ch.rolfwalker.wetter"
         minSdk = 28
         targetSdk = 36
-        versionCode = 2026120301
-        versionName = "2.0"
+        versionCode = 2026121201
+        versionName = "2.1"
         // In-app update: latest GitHub release of this repository
         buildConfigField("boolean", "HAS_FIREBASE", hasGoogleServices.toString())
         buildConfigField("String", "UPDATE_API", "\"https://api.github.com/repos/rolfwalker71-commits/AndroidWeatherV2/releases/latest\"")

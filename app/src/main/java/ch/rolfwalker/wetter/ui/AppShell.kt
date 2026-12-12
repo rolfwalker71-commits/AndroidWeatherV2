@@ -109,9 +109,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Pages that carry the sky's colour (wash at the top, tinted panels). */
-private val skySections = setOf(SectionID.JETZT, SectionID.VERLAUF, SectionID.WOCHE)
-
 /** Start arguments for screenshots / verification (iOS `DebugLaunch`), from intent extras or a deep link. */
 data class LaunchRequest(
     val section: SectionID? = null,
@@ -130,7 +127,7 @@ fun ThemePreference.toMode(): ThemeMode = when (this) {
 @Composable
 fun WetterRoot(ui: UiState, launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
     val settings = WetterApp.instance.settings
-    WetterTheme(mode = settings.theme.toMode()) {
+    WetterTheme(mode = settings.theme.toMode(), dynamic = settings.dynamicColor) {
         CompositionLocalProvider(LocalUi provides ui) {
             LaunchedEffect(Unit) { if (Onboarding.shouldShow()) ui.onboarding = true }
             if (ui.onboarding) {
@@ -187,18 +184,12 @@ private fun AppShell(ui: UiState) {
     }
     BackHandler(enabled = ui.section != SectionID.JETZT) { ui.back() }
 
-    val bundle = store.bundle
-    val scene = bundle?.current?.let { SkyScene.of(it.weatherCode, it.isDay == 1) }
-    val skyPage = ui.section in skySections && scene != null
-    val dark = LocalWx.current.isDark
-
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val rail = maxWidth >= 600.dp
         Row(Modifier.fillMaxSize()) {
             if (rail) NavRail(ui)
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                SkyWash(if (skyPage) scene else null, dark)
-                CompositionLocalProvider(LocalPanelTint provides if (skyPage) scene.panelTint else null) {
+                CompositionLocalProvider(LocalPanelTint provides null) {
                     ShellContent(ui, rail, onLocate = {
                         if (location.hasPermission) store.locate() else requestLocation()
                     })
@@ -219,20 +210,6 @@ private fun AppShell(ui: UiState) {
             }
         }
     }
-}
-
-/** Soft glow of the current sky at the top of Jetzt / Prognose / Woche, fading into the background. */
-@Composable
-private fun SkyWash(scene: SkyScene?, dark: Boolean) {
-    val stops = scene?.stops
-    val top by animateColorAsState(stops?.get(1)?.copy(alpha = if (dark) 0.45f else 0.55f) ?: Color.Transparent, tween(600), label = "wash")
-    val mid by animateColorAsState(stops?.get(2)?.copy(alpha = if (dark) 0.18f else 0.22f) ?: Color.Transparent, tween(600), label = "wash2")
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(560.dp)
-            .background(Brush.verticalGradient(0f to top, 0.45f to mid, 1f to Color.Transparent)),
-    )
 }
 
 @Composable
@@ -410,22 +387,14 @@ private fun WidgetHint() {
 
 @Composable
 private fun BottomBar(ui: UiState) {
-    val dark = LocalWx.current.isDark
     NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         Nav.navItems.forEach { item ->
             val current = Nav.isCurrent(item.id, ui.section, Nav.Surface.DOCK)
-            val tone = item.id.navTone.color(dark)
             NavigationBarItem(
                 selected = current,
                 onClick = { ui.goSection(item.id) },
                 icon = { Icon(item.icon.vector(current), null) },
                 label = { Text(item.label, maxLines = 1) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = tone,
-                    unselectedIconColor = tone.copy(alpha = 0.8f),
-                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                    indicatorColor = tone.copy(alpha = 0.18f),
-                ),
             )
         }
     }
@@ -433,22 +402,15 @@ private fun BottomBar(ui: UiState) {
 
 @Composable
 private fun NavRail(ui: UiState) {
-    val dark = LocalWx.current.isDark
     NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.widthIn(min = 88.dp)) {
         Column(Modifier.fillMaxHeight().navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
             Nav.railItems.forEach { item ->
                 val current = Nav.isCurrent(item.id, ui.section, Nav.Surface.RAIL)
-                val tone = item.id.navTone.color(dark)
-                NavigationRailItem(
+                    NavigationRailItem(
                     selected = current,
                     onClick = { ui.goSection(item.id) },
                     icon = { Icon(item.icon.vector(current), null) },
                     label = { Text(item.railLabel, maxLines = 1) },
-                    colors = NavigationRailItemDefaults.colors(
-                        selectedIconColor = tone,
-                        unselectedIconColor = tone.copy(alpha = 0.8f),
-                        indicatorColor = tone.copy(alpha = 0.18f),
-                    ),
                 )
             }
         }

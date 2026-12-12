@@ -41,7 +41,7 @@ fun WxPanel(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val tint = LocalPanelTint.current
-    val base = MaterialTheme.colorScheme.surfaceContainerLow
+    val base = MaterialTheme.colorScheme.surfaceContainer
     val dark = LocalWx.current.isDark
     val container = tint?.copy(alpha = if (dark) 0.16f else 0.10f)?.compositeOver(base) ?: base
     Card(

@@ -145,6 +145,12 @@ private fun AppearanceSection() {
         Triple(ThemePreference.DARK, "Dunkel", AppIconName.THEME_DARK),
     )
     Column {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            ToggleRow("Farben vom Hintergrundbild", settings.dynamicColor, settings::updateDynamicColor, "Material You, ab Android 12")
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ToggleRow("Widgets in Wetterfarbe", settings.widgetSkyColor, settings::updateWidgetSkyColor, "Himmel statt Hintergrundbild-Farben")
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
         options.forEachIndexed { index, (value, label, icon) ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             val selected = settings.theme == value

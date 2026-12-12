@@ -32,6 +32,7 @@ object Preferences {
     const val SHOW_DAY_SUMMARY = "showDaySummary"
     const val SHOW_TERMINE_HINT = "showTermineHint"
     const val SHOW_MOON = "showMoon"
+    const val DYNAMIC_COLOR = "dynamicColor"
 
     /** Hero "Details" strip: unset until the user toggled it. */
     const val HERO_DETAILS_OPEN = "heroDetailsOpen"
@@ -61,6 +62,11 @@ object Preferences {
         if (prefs.contains("weather.$name")) prefs.getBoolean("weather.$name", false) else null
 
     fun setFlag(name: String, value: Boolean) = prefs.edit().putBoolean("weather.$name", value).apply()
+
+    /** Weather widget in sky colours instead of Material You colours; defaults to off. */
+    var widgetSkyColor: Boolean
+        get() = prefs.getBoolean("weather.widgetSkyColor", false)
+        set(value) = prefs.edit().putBoolean("weather.widgetSkyColor", value).apply()
 
     /** Local pollen alert ("Stark" or higher, once per species and day). Unlike [flag], defaults to off. */
     var pollenAlerts: Boolean

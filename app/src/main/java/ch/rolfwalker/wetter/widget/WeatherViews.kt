@@ -25,6 +25,7 @@ import androidx.glance.text.TextAlign
 import androidx.glance.unit.ColorProvider
 import ch.rolfwalker.wetter.core.logic.Format
 import ch.rolfwalker.wetter.core.logic.NowcastOutlook
+import ch.rolfwalker.wetter.R
 import ch.rolfwalker.wetter.core.logic.SkyScene
 import ch.rolfwalker.wetter.core.logic.WMO
 import ch.rolfwalker.wetter.core.model.DayPoint
@@ -72,14 +73,15 @@ internal fun WeatherRoot(ctx: Context, appWidgetId: Int, w: Float, h: Float, tic
     val data = WeatherDataCache.load(ctx, appWidgetId, tick)
     val model = data.model
     val scene = model?.scene ?: SkyScene.CLOUD
-    val theme = SkyTheme(scene)
+    val tonal = tonalColors(ctx)
+    val theme = SkyTheme(scene, tonal)
     val small = w < 230f
     val large = !small && h >= 240f
-    val sky = WidgetArt.sky(ctx, scene, isDark(ctx), w, h, if (small) 0.6f else 1f, bakedCorner)
+    val sky = if (tonal == null) WidgetArt.sky(ctx, scene, isDark(ctx), w, h, if (small) 0.6f else 1f, bakedCorner) else null
     val pad = if (small) 11f else 13f
     val cw = w - 2 * pad
     val ch = h - 2 * pad
-    Frame(ctx, "jetzt", sky = sky) {
+    Frame(ctx, "jetzt", sky = sky, drawable = if (tonal != null) R.drawable.widget_tonal_bg else null) {
         Column(GlanceModifier.fillMaxSize().padding(pad.dp)) {
             when {
                 model == null -> Unavailable(ctx, data.place, data.conf.cycles, theme, cw)

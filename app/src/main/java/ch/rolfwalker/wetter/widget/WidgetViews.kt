@@ -40,21 +40,35 @@ import ch.rolfwalker.wetter.ui.theme.rainTint
  */
 
 /** Colours of a sky (`WidgetTheme`), as ARGB ints for bitmaps and providers for text. */
-internal class SkyTheme(val scene: SkyScene) {
-    val inkColor: Color = scene.ink
+internal class SkyTheme(val scene: SkyScene, private val tonal: TonalColors? = null) {
+    val inkColor: Color = tonal?.ink ?: scene.ink
     val ink: Int = inkColor.toArgb()
-    val rain: Int = scene.rainTint.toArgb()
-    val accent: Int = scene.accent.toArgb()
-    val multicolor: Boolean = !scene.isLight
-    val light: Boolean = scene.isLight
+    val rain: Int = (tonal?.rain ?: scene.rainTint).toArgb()
+    val accent: Int = (tonal?.accent ?: scene.accent).toArgb()
+    val multicolor: Boolean = tonal == null && !scene.isLight
+    val light: Boolean = tonal?.light ?: scene.isLight
 
     fun ink(alpha: Float): Int = inkColor.copy(alpha = alpha).toArgb()
     fun text(alpha: Float = 1f): ColorProvider = ColorProvider(inkColor.copy(alpha = alpha))
 
     val track: Int get() = ink(0.18f)
     val dry: Int get() = ink(0.22f)
-    val glass: Int get() = if (light) R.drawable.widget_glass_light else R.drawable.widget_glass
-    val glassSmall: Int get() = if (light) R.drawable.widget_glass_small_light else R.drawable.widget_glass_small
+    val glass: Int get() = if (tonal != null) R.drawable.widget_tonal_panel else if (light) R.drawable.widget_glass_light else R.drawable.widget_glass
+    val glassSmall: Int get() = if (tonal != null) R.drawable.widget_tonal_panel_small else if (light) R.drawable.widget_glass_small_light else R.drawable.widget_glass_small
+}
+
+/** Material You colours of the widget (Android 12+ system palette): text, highlight and rain tones. */
+internal class TonalColors(val ink: Color, val accent: Color, val rain: Color, val light: Boolean)
+
+/** Tonal colours when the widget follows the wallpaper (default on Android 12+), else null for the sky look. */
+internal fun tonalColors(ctx: Context): TonalColors? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || ch.rolfwalker.wetter.core.store.Preferences.widgetSkyColor) return null
+    fun c(id: Int) = Color(ctx.getColor(id))
+    return if (isDark(ctx)) {
+        TonalColors(c(android.R.color.system_accent1_100), c(android.R.color.system_accent1_200), c(android.R.color.system_accent3_200), false)
+    } else {
+        TonalColors(c(android.R.color.system_accent1_900), c(android.R.color.system_accent1_600), c(android.R.color.system_accent3_600), true)
+    }
 }
 
 internal fun isDark(ctx: Context): Boolean =
@@ -110,7 +124,7 @@ internal fun Frame(
     var m = GlanceModifier.fillMaxSize().appWidgetBackground()
     if (sky != null) m = m.background(ImageProvider(sky), ContentScale.FillBounds)
     if (drawable != null) m = m.background(ImageProvider(drawable))
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && sky != null) m = m.cornerRadius(android.R.dimen.system_app_widget_background_radius)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && (sky != null || drawable != null)) m = m.cornerRadius(android.R.dimen.system_app_widget_background_radius)
     Box(m.clickable(Widgets.open(ctx, section))) { content() }
 }
 

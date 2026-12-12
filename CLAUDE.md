@@ -2,7 +2,7 @@
 
 Diese Datei gibt Claude Code (claude.ai/code) Hinweise für die Arbeit mit dem Code in diesem Repository.
 
-**Wetter CH für Android** (`AndroidWeatherV2`): native Android-App (Kotlin, Jetpack Compose, Material 3, minSdk 28, compileSdk 37.1, targetSdk 36). Nachbau der iOS-App `../../iOS/iosweather` (SwiftUI) mit gleicher Funktionalität: Jetzt, Prognose, Woche, Luft, Radar, Mehr (Favoriten, Vergleich, Themen Wind/Berge/Seen/Draussen/Pendeln/Termine, Einstellungen), Einrichtung, Widgets, Benachrichtigungen und laufende Mitteilung (Live Update) statt Live Activity. Optik: Material 3 mit dem Himmels-Hero und den Wetterfarben der iOS-App. Repo `rolfwalker71-commits/AndroidWeatherV2`.
+**Wetter CH für Android** (`AndroidWeatherV2`): native Android-App (Kotlin, Jetpack Compose, Material 3, minSdk 28, compileSdk 37.1, targetSdk 36). Nachbau der iOS-App `../../iOS/iosweather` (SwiftUI) mit gleicher Funktionalität: Jetzt, Prognose, Woche, Luft, Radar, Mehr (Favoriten, Vergleich, Themen Wind/Berge/Seen/Draussen/Pendeln/Termine, Einstellungen), Einrichtung, Widgets, Benachrichtigungen und laufende Mitteilung (Live Update) statt Live Activity. Optik: Material You (dynamische Farben vom Hintergrundbild ab Android 12, Schalter in Einstellungen → Darstellung) mit dem Himmels-Hero der iOS-App; Wetter-Widget standardmässig tonal, «Widgets in Wetterfarbe» bringt den Himmel zurück. Repo `rolfwalker71-commits/AndroidWeatherV2`.
 
 ## Befehle
 

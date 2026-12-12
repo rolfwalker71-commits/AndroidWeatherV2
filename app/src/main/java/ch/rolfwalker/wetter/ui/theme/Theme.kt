@@ -90,9 +90,9 @@ private val WxTypography = Typography().run {
     copy(
         displayLarge = displayLarge.copy(fontWeight = FontWeight.Light),
         displayMedium = displayMedium.copy(fontWeight = FontWeight.Light),
-        headlineLarge = headlineLarge.copy(fontWeight = FontWeight.SemiBold),
-        titleLarge = titleLarge.copy(fontWeight = FontWeight.SemiBold),
-        titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        headlineLarge = headlineLarge.copy(fontWeight = FontWeight.Normal),
+        titleLarge = titleLarge.copy(fontWeight = FontWeight.Medium),
+        titleMedium = titleMedium.copy(fontWeight = FontWeight.Medium),
     )
 }
 
@@ -100,11 +100,11 @@ private val WxTypography = Typography().run {
 val HeroTemperatureStyle = TextStyle(fontSize = 88.sp, fontWeight = FontWeight.Thin, letterSpacing = (-2).sp)
 
 /**
- * App theme. `dynamic` uses Material You wallpaper colours on Android 12+ for the chrome only;
- * weather colours stay fixed. Off by default so the app keeps its own identity.
+ * App theme. `dynamic` uses Material You wallpaper colours on Android 12+ for the chrome; the weather hero keeps
+ * its sky colours and warnings keep their signal colours. Falls back to the fixed palette below.
  */
 @Composable
-fun WetterTheme(mode: ThemeMode = ThemeMode.SYSTEM, dynamic: Boolean = false, content: @Composable () -> Unit) {
+fun WetterTheme(mode: ThemeMode = ThemeMode.SYSTEM, dynamic: Boolean = true, content: @Composable () -> Unit) {
     val dark = when (mode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false

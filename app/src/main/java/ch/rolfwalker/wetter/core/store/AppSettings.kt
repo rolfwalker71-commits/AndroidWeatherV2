@@ -25,6 +25,14 @@ class AppSettings {
     var showMoon: Boolean by mutableStateOf(Preferences.flag(Preferences.SHOW_MOON))
         private set
 
+    /** Material You colours from the wallpaper (Android 12+); on by default. */
+    var dynamicColor: Boolean by mutableStateOf(Preferences.flag(Preferences.DYNAMIC_COLOR))
+        private set
+
+    /** Weather widgets in sky colours instead of Material You colours. */
+    var widgetSkyColor: Boolean by mutableStateOf(Preferences.widgetSkyColor)
+        private set
+
     /** Hero "Details" strip: null until the user toggled it (then tablets open it, phones keep it closed). */
     var heroDetailsOpen: Boolean? by mutableStateOf(Preferences.optionalFlag(Preferences.HERO_DETAILS_OPEN))
         private set
@@ -44,6 +52,12 @@ class AppSettings {
     fun updateShowDaySummary(value: Boolean) { showDaySummary = value; Preferences.setFlag(Preferences.SHOW_DAY_SUMMARY, value) }
     fun updateShowTermineHint(value: Boolean) { showTermineHint = value; Preferences.setFlag(Preferences.SHOW_TERMINE_HINT, value) }
     fun updateShowMoon(value: Boolean) { showMoon = value; Preferences.setFlag(Preferences.SHOW_MOON, value) }
+    fun updateWidgetSkyColor(value: Boolean) {
+        widgetSkyColor = value
+        Preferences.widgetSkyColor = value
+        ch.rolfwalker.wetter.widget.WidgetSetup.refreshAll(ch.rolfwalker.wetter.WetterApp.instance)
+    }
+    fun updateDynamicColor(value: Boolean) { dynamicColor = value; Preferences.setFlag(Preferences.DYNAMIC_COLOR, value) }
     fun updateHeroDetailsOpen(value: Boolean) { heroDetailsOpen = value; Preferences.setFlag(Preferences.HERO_DETAILS_OPEN, value) }
     fun updatePollenAlerts(value: Boolean) { pollenAlerts = value; Preferences.pollenAlerts = value }
     fun updateLiveActivities(value: LiveActivityPrefs) { liveActivities = value; Preferences.liveActivities = value }
