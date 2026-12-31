@@ -3,6 +3,7 @@ package ch.rolfwalker.wetter.widget
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceModifier
 import androidx.glance.ImageProvider
@@ -96,8 +97,19 @@ private class MoonModel(
     }
 }
 
-private val White = ColorProvider(Color.White)
-private fun white(alpha: Float) = ColorProvider(Color.White.copy(alpha = alpha))
+/** Ink of the moon widget: white on the night sky, or the system palette's ink in the tonal look. */
+internal class MoonInk(val color: Color, val tonal: Boolean, val moonBase: Int? = null) {
+    val main = ColorProvider(color)
+    fun alpha(a: Float) = ColorProvider(color.copy(alpha = a))
+}
+
+private val LocalMoonInk = androidx.compose.runtime.staticCompositionLocalOf { MoonInk(Color.White, false) }
+
+@Composable
+private fun inkMain() = LocalMoonInk.current.main
+
+@Composable
+private fun white(alpha: Float) = LocalMoonInk.current.alpha(alpha)
 
 @Composable
 internal fun MoonRoot(ctx: Context, appWidgetId: Int, w: Float, h: Float, @Suppress("UNUSED_PARAMETER") tick: Int) {
@@ -105,14 +117,17 @@ internal fun MoonRoot(ctx: Context, appWidgetId: Int, w: Float, h: Float, @Suppr
     val m = MoonModel.make(WidgetPlaces.resolve(ctx, conf), conf.cycles)
     val small = w < 230f
     val large = !small && h >= 200f
-    val sky = WidgetArt.sky(ctx, SkyScene.NIGHT, isDark(ctx), w, h, if (small) 0.7f else 1f, bakedCorner)
+    val tonal = tonalColors(ctx)
+    val sky = if (tonal == null) WidgetArt.sky(ctx, SkyScene.NIGHT, isDark(ctx), w, h, if (small) 0.7f else 1f, bakedCorner) else null
     val pad = if (small) 11f else 13f
-    Frame(ctx, "jetzt", sky = sky) {
-        Column(GlanceModifier.fillMaxSize().padding(pad.dp)) {
-            when {
-                large -> LargeMoon(ctx, m, w - 2 * pad, h - 2 * pad)
-                !small -> MediumMoon(ctx, m, w - 2 * pad, h - 2 * pad)
-                else -> SmallMoon(ctx, m, w - 2 * pad, h - 2 * pad)
+    Frame(ctx, "jetzt", sky = sky, drawable = if (tonal != null) R.drawable.widget_tonal_bg else null) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalMoonInk provides MoonInk(tonal?.ink ?: Color.White, tonal != null, if (tonal != null) ctx.getColor(android.R.color.system_accent1_900) else null)) {
+            Column(GlanceModifier.fillMaxSize().padding(pad.dp)) {
+                when {
+                    large -> LargeMoon(ctx, m, w - 2 * pad, h - 2 * pad)
+                    !small -> MediumMoon(ctx, m, w - 2 * pad, h - 2 * pad)
+                    else -> SmallMoon(ctx, m, w - 2 * pad, h - 2 * pad)
+                }
             }
         }
     }
@@ -129,7 +144,7 @@ private fun MoonTitle(ctx: Context, m: MoonModel, maxW: Float) {
     if (m.cycles) mod = mod.clickable(Widgets.cycle())
     Row(mod, verticalAlignment = Alignment.CenterVertically) {
         if (m.place.isCurrentLocation) {
-            Bmp(WidgetArt.symbol(ctx, WidgetArt.Symbol.LOCATION, icon, 0xF2FFFFFF.toInt()), icon, icon)
+            Bmp(WidgetArt.symbol(ctx, WidgetArt.Symbol.LOCATION, icon, LocalMoonInk.current.color.copy(alpha = 0.95f).toArgb()), icon, icon)
             Spacer(GlanceModifier.width(3.dp))
         }
         T(text, sp, white(0.95f), bold = true, modifier = GlanceModifier.width(min(maxW - fixed, TextFit.widthDp(ctx, text, sp, bold = true) + 2).dp))
@@ -137,8 +152,10 @@ private fun MoonTitle(ctx: Context, m: MoonModel, maxW: Float) {
 }
 
 @Composable
-private fun Disk(ctx: Context, m: MoonModel, cycle: Double, dp: Float) =
-    Bmp(WidgetArt.moon(ctx, cycle, dp, m.southern), dp, dp, m.info.label)
+private fun Disk(ctx: Context, m: MoonModel, cycle: Double, dp: Float): Unit {
+    val ink = LocalMoonInk.current
+    Bmp(WidgetArt.moon(ctx, cycle, dp, m.southern, baseColor = ink.moonBase), dp, dp, m.info.label)
+}
 
 @Composable
 private fun ColumnScope.SmallMoon(ctx: Context, m: MoonModel, cw: Float, ch: Float) {
@@ -152,10 +169,10 @@ private fun ColumnScope.SmallMoon(ctx: Context, m: MoonModel, cw: Float, ch: Flo
     Spacer(GlanceModifier.defaultWeight())
     Disk(ctx, m, m.info.cycle, disk)
     Spacer(GlanceModifier.defaultWeight())
-    T(m.info.label, TextFit.sp(ctx, m.info.label, cw, 12f, 0.75f), White)
+    T(m.info.label, TextFit.sp(ctx, m.info.label, cw, 12f, 0.75f), inkMain())
     if (showPercent) T("${m.percent} beleuchtet", 11f, white(0.8f))
     Spacer(GlanceModifier.height(2.dp))
-    T(m.riseSet, TextFit.sp(ctx, m.riseSet, cw, 11f, 0.75f), White)
+    T(m.riseSet, TextFit.sp(ctx, m.riseSet, cw, 11f, 0.75f), inkMain())
 }
 
 @Composable
@@ -173,12 +190,12 @@ private fun MoonHeader(ctx: Context, m: MoonModel, cw: Float, disk: Float) {
         Spacer(GlanceModifier.width(10.dp))
         Column(GlanceModifier.width(midW.dp)) {
             MoonTitle(ctx, m, midW)
-            T(m.info.label, TextFit.sp(ctx, m.info.label, midW, 17f, 0.75f), White)
+            T(m.info.label, TextFit.sp(ctx, m.info.label, midW, 17f, 0.75f), inkMain())
             T(sub, TextFit.sp(ctx, sub, midW, 11f, 0.75f), white(0.8f))
         }
         Spacer(GlanceModifier.defaultWeight())
         Column(horizontalAlignment = Alignment.End) {
-            events.forEach { T(it, 12f, White, align = TextAlign.End) }
+            events.forEach { T(it, 12f, inkMain(), align = TextAlign.End) }
         }
     }
 }
@@ -196,10 +213,11 @@ private fun MoonStrip(ctx: Context, m: MoonModel, days: List<MoonModel.StripDay>
 @Composable
 private fun RowScope.StripColumn(ctx: Context, m: MoonModel, day: MoonModel.StripDay, disk: Float, colW: Float) {
     var mod = GlanceModifier.defaultWeight().padding(vertical = 4.dp)
+    val tonal = LocalMoonInk.current.tonal
     if (day.main != null) {
-        mod = mod.background(ImageProvider(R.drawable.widget_moon_main))
+        mod = mod.background(ImageProvider(if (tonal) R.drawable.widget_tonal_panel_small else R.drawable.widget_moon_main))
     } else if (day.isToday) {
-        mod = mod.background(ImageProvider(R.drawable.widget_moon_today))
+        mod = mod.background(ImageProvider(if (tonal) R.drawable.widget_moon_today_tonal else R.drawable.widget_moon_today))
     }
     Column(mod, horizontalAlignment = Alignment.CenterHorizontally) {
         val label = if (day.isToday) "Heute" else Format.weekday(day.dateKey)
@@ -207,7 +225,7 @@ private fun RowScope.StripColumn(ctx: Context, m: MoonModel, day: MoonModel.Stri
         Spacer(GlanceModifier.height(3.dp))
         Disk(ctx, m, day.cycle, disk)
         Spacer(GlanceModifier.height(3.dp))
-        T(day.dateKey.takeLast(2).trimStart('0'), 11f, White, bold = true)
+        T(day.dateKey.takeLast(2).trimStart('0'), 11f, inkMain(), bold = true)
     }
 }
 
@@ -231,7 +249,7 @@ private fun PhaseRow(ctx: Context, m: MoonModel, phase: PhaseEvent, w: Float) {
         Disk(ctx, m, phase.phase.offset, 24f)
         Spacer(GlanceModifier.width(8.dp))
         Column {
-            T(phase.phase.shortLabel, TextFit.sp(ctx, phase.phase.shortLabel, w - 32, 12f, 0.75f), White)
+            T(phase.phase.shortLabel, TextFit.sp(ctx, phase.phase.shortLabel, w - 32, 12f, 0.75f), inkMain())
             T(text, TextFit.sp(ctx, text, w - 32, 11f, 0.75f), white(0.8f))
         }
     }

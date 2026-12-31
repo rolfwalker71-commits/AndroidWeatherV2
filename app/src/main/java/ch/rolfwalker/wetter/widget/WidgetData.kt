@@ -203,6 +203,8 @@ internal class WeatherModel(
     val now: HourPoint,
     /** Now plus the next five hours. */
     val hours: List<HourPoint>,
+    /** Now plus the next eleven hours, for the temperature curve. */
+    val curveHours: List<HourPoint>,
     /** Today and the following days. */
     val days: List<DayPoint>,
     val rainSummary: String,
@@ -250,6 +252,7 @@ internal class WeatherModel(
                 zoneId = zone,
                 now = nowPoint,
                 hours = listOf(nowPoint) + later.take(5),
+                curveHours = listOf(nowPoint.copy(precipMm = maxOf(nowPoint.precipMm, hourNow?.precipMm ?: 0.0))) + later.take(11),
                 days = bundle.days.filter { it.date.take(10) >= today },
                 rainSummary = RainOutlook.summary(hourNow ?: nowPoint, later),
                 outlook = NowcastOutlook.of(NowcastStep.of(bundle), date, zone, snow),

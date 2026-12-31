@@ -311,6 +311,131 @@ internal object WidgetArt {
         }
     }
 
+    /** Sunrise or sunset on the curve: position in hours from now and its label («↓ 16:46»). */
+    data class SunMark(val hour: Float, val rises: Boolean, val label: String)
+
+    /** Colours of [dayCurve]: areas and rain by day and night, text on the widget and on both areas. */
+    data class CurveColors(
+        val line: Int, val dayArea: Int, val nightArea: Int, val dayRain: Int, val nightRain: Int, val dayText: Int, val nightText: Int,
+    )
+
+    /** Hours between two labelled points of the curve, and the number of labels. */
+    const val CURVE_STEP = 3
+    const val CURVE_LABELS = 4
+
+    /**
+     * Temperature of the coming hours as a filled curve, dark while the sun is down, with rain bars at the bottom.
+     * The labelled hours (0, 3, 6, 9) sit in the middle of four equal columns, so text rows below line up.
+     */
+    fun dayCurve(
+        ctx: Context, temps: List<Double>, rain: List<Double>, labels: List<String>, startsByDay: Boolean, marks: List<SunMark>,
+        wDp: Float, hDp: Float, colors: CurveColors,
+    ): Bitmap {
+        val w = px(ctx, wDp)
+        val h = px(ctx, hDp)
+        val fs = ctx.resources.configuration.fontScale
+        return cached("curve|$temps|$rain|$labels|$startsByDay|$marks|$w|$h|$fs|$colors", w, h) { c ->
+            if (temps.size < 2) return@cached
+            val s = scale(ctx)
+            val col = w / CURVE_LABELS.toFloat()
+            val step = col / CURVE_STEP
+            fun x(hour: Float) = col / 2 + hour * step
+            val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                textSize = 12f * fs * s
+                textAlign = Paint.Align.CENTER
+            }
+            val small = Paint(text).apply { textSize = 11f * fs * s; textAlign = Paint.Align.LEFT }
+            val smallH = small.textSize * 0.75f
+
+            // The curve lives between the temperature labels and a floor kept free for sun label and rain.
+            val top = text.textSize + 5 * s
+            val floor = min(h * 0.45f, smallH + 20 * s)
+            val bottom = max(top + 4 * s, h - floor)
+            val lo = temps.min()
+            val hi = temps.max()
+            // Small changes stay small: the full height stands for at least 5 degrees.
+            val span = max(hi - lo, 5.0)
+            val mid = (hi + lo) / 2
+            fun y(t: Double) = (top + bottom) / 2 - ((t - mid) / span).toFloat() * (bottom - top)
+            val pts = buildList {
+                add(floatArrayOf(-step, y(temps.first())))
+                temps.forEachIndexed { i, t -> add(floatArrayOf(x(i.toFloat()), y(t))) }
+                add(floatArrayOf(max(w + step, x(temps.size.toFloat())), y(temps.last())))
+            }
+            val line = Path().apply {
+                moveTo(pts[0][0], pts[0][1])
+                for (i in 0 until pts.size - 1) {
+                    val p0 = pts[max(i - 1, 0)]
+                    val p1 = pts[i]
+                    val p2 = pts[i + 1]
+                    val p3 = pts[min(i + 2, pts.size - 1)]
+                    cubicTo(
+                        p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6,
+                        p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6, p2[0], p2[1],
+                    )
+                }
+            }
+            val area = Path(line).apply {
+                lineTo(pts.last()[0], h.toFloat())
+                lineTo(pts.first()[0], h.toFloat())
+                close()
+            }
+            c.save()
+            c.clipPath(Path().apply { addRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 10 * s, 10 * s, Path.Direction.CW) })
+
+            // Day and night areas, split at the sun marks.
+            val sorted = marks.sortedBy { it.hour }
+            val nights = mutableListOf<ClosedFloatingPointRange<Float>>()
+            var from = 0f
+            var day = startsByDay
+            for (edge in sorted.map { x(it.hour) } + w.toFloat()) {
+                c.save()
+                c.clipRect(from, 0f, edge, h.toFloat())
+                c.drawPath(area, fill(if (day) colors.dayArea else colors.nightArea))
+                c.restore()
+                if (!day) nights += from..edge
+                from = edge
+                day = !day
+            }
+            fun isNight(px: Float) = nights.any { px in it }
+
+            // Rain: 2 mm an hour (or the peak) fills the bar height; the sun label keeps its line above the bars.
+            val barMax = (h - bottom - smallH - 8 * s).coerceIn(6 * s, 26 * s)
+            val peak = max(rain.maxOrNull() ?: 0.0, 2.0)
+            val bw = step * 0.62f
+            fun barH(v: Double) = if (v < 0.1) 0f else max(4 * s, barMax * (v / peak).toFloat())
+            rain.forEachIndexed { i, v ->
+                val bh = barH(v)
+                val cx = x(i.toFloat())
+                if (bh > 0) c.drawRoundRect(RectF(cx - bw / 2, h - bh, cx + bw / 2, h + 4 * s), 2 * s, 2 * s, fill(if (isNight(cx)) colors.nightRain else colors.dayRain))
+            }
+            c.drawPath(line, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colors.line; style = Paint.Style.STROKE; strokeWidth = 2.25f * s })
+            c.restore()
+
+            for (m in sorted) {
+                val tw = small.measureText(m.label)
+                val mx = x(m.hour)
+                val right = mx + 5 * s + tw <= w - 3 * s
+                val left = if (right) mx + 5 * s else mx - 5 * s - tw
+                if (left < 2 * s) continue
+                val under = rain.indices.filter { x(it.toFloat()) + bw / 2 > left && x(it.toFloat()) - bw / 2 < left + tw }.maxOfOrNull { barH(rain[it]) } ?: 0f
+                // On the right of a sunset it is night, on the left of it day; the other way round at sunrise.
+                small.color = if (right != m.rises) colors.nightText else colors.dayText
+                c.drawText(m.label, left, h - max(under + 3 * s, 6 * s), small)
+            }
+
+            c.drawCircle(x(0f), pts[1][1], 4 * s, fill(colors.line))
+            text.color = colors.line
+            labels.forEachIndexed { k, label ->
+                val i = k * CURVE_STEP
+                if (i >= temps.size) return@forEachIndexed
+                val around = listOf(i - 1, i, i + 1).filter { it in temps.indices }.minOf { if (it == i) y(temps[it]) else (y(temps[it]) + y(temps[i])) / 2 }
+                c.drawText(label, x(i.toFloat()), max(around - (if (i == 0) 7 else 5) * s, text.textSize * 0.8f), text)
+            }
+        }
+    }
+
     /** Lock screen gauge: an open ring from today's low to high with a dot at the current temperature. */
     fun gauge(ctx: Context, fraction: Float?, dp: Float, color: Int): Bitmap {
         val n = px(ctx, dp)
@@ -371,10 +496,10 @@ internal object WidgetArt {
      * The moon at [cycle] (`MoonDisk`): earthshine, lit part with its seas, a soft halo. [monochrome] draws the
      * lock-screen variant in [mono] only. [southern] turns it upside down.
      */
-    fun moon(ctx: Context, cycle: Double, dp: Float, southern: Boolean, monochrome: Boolean = false, mono: Int = 0xFFFFFFFF.toInt()): Bitmap {
+    fun moon(ctx: Context, cycle: Double, dp: Float, southern: Boolean, monochrome: Boolean = false, mono: Int = 0xFFFFFFFF.toInt(), baseColor: Int? = null): Bitmap {
         val n = px(ctx, dp)
         val cyc = (cycle * 200).toInt() / 200.0
-        return cached("moon|$cyc|$n|$southern|$monochrome|$mono", n, n) { c ->
+        return cached("moon|$cyc|$n|$southern|$monochrome|$mono|$baseColor", n, n) { c ->
             val s = scale(ctx)
             val pad = if (monochrome) 0.5f * s else 2.5f * s
             val r = n / 2f - pad
@@ -386,7 +511,7 @@ internal object WidgetArt {
                 c.drawPath(lit, fill(mono))
                 return@cached
             }
-            c.drawCircle(cx, cx, r, fill(0x803A4A7C.toInt()))
+            c.drawCircle(cx, cx, r, fill(baseColor ?: 0x803A4A7C.toInt()))
             // Halo of moonlight around the lit part.
             c.drawPath(lit, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = 0x80F3E9C6.toInt()

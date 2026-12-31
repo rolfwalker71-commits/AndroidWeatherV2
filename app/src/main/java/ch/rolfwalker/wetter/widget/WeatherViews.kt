@@ -117,7 +117,7 @@ private fun Unavailable(ctx: Context, place: WidgetPlace, cycles: Boolean, theme
 @Composable
 private fun PlaceTitle(
     ctx: Context, place: WidgetPlace, cycles: Boolean, fetchedAt: java.time.Instant?, zoneId: String?,
-    theme: SkyTheme, maxW: Float, size: Float = 12f,
+    theme: SkyTheme, maxW: Float, size: Float = 12f, caps: Boolean = true,
 ) {
     val stale = fetchedAt != null && Duration.between(fetchedAt, java.time.Instant.now()) > WidgetRepo.STALE_AFTER
     val stamp = if (stale) "Stand ${Format.time(fetchedAt, zoneId)}" else null
@@ -131,7 +131,7 @@ private fun PlaceTitle(
             stampW = 6 + icon + 2
         }
     }
-    val name = place.name.uppercase()
+    val name = if (caps) place.name.uppercase() else place.name
     val fixed = (if (place.isCurrentLocation) icon + 3 else 0f) + (if (cycles) icon + 3 else 0f) + stampW
     val nameMax = (maxW - fixed).coerceAtLeast(24f)
     val nameSp = TextFit.sp(ctx, name, nameMax - 8, size, 0.55f, bold = true)
@@ -169,12 +169,15 @@ private fun ModelTitle(ctx: Context, m: WeatherModel, theme: SkyTheme, maxW: Flo
 
 @Composable
 private fun HeroTemperature(ctx: Context, value: Double, sp: Float, maxW: Float, theme: SkyTheme) {
-    val text = Format.temp(value)
+    val text = deg(value)
     val size = TextFit.sp(ctx, text, maxW, sp, 0.6f, family = "sans-serif-thin")
     T(text, size, theme.text(), light = true)
 }
 
-private fun highLow(day: DayPoint?): String? = day?.let { "H:${Format.temp(it.tMax)}  T:${Format.temp(it.tMin)}" }
+/** Whole degrees without the "-0°" that the app keeps for parity with the web version. */
+private fun deg(value: Double): String = Format.temp(value).let { if (it == "-0°" || it == "−0°") "0°" else it }
+
+private fun highLow(day: DayPoint?): String? = day?.let { "H:${deg(it.tMax)}  T:${deg(it.tMin)}" }
 
 // ---- Highlight panel ------------------------------------------------------------------------------------------------
 
@@ -397,32 +400,38 @@ private fun hourRowHeight(ctx: Context, m: WeatherModel, wind: Boolean): Float {
     return 6 + 2 + lineDp(ctx, 10f) + 19 + (if (anyRain) lineDp(ctx, 9f) else 0f) + 2 + lineDp(ctx, 15f) + if (wind) 2 + lineDp(ctx, 10f) else 0f
 }
 
+/** Hour row for low widgets (launcher grids with many rows): tighter gaps, smaller temperature, [rain] optional. */
+private fun compactHourRowHeight(ctx: Context, rain: Boolean): Float =
+    4 + lineDp(ctx, 10f) + 16 + (if (rain) lineDp(ctx, 9f) else 0f) + lineDp(ctx, 13f)
+
 @Composable
-private fun HourRow(ctx: Context, m: WeatherModel, theme: SkyTheme, w: Float, wind: Boolean) {
+private fun HourRow(ctx: Context, m: WeatherModel, theme: SkyTheme, w: Float, wind: Boolean, compact: Boolean = false, rain: Boolean = true) {
     val hours = m.hours.take(6)
-    val anyRain = hours.any { (it.precipProb ?: 0.0) >= 20 }
+    val anyRain = rain && hours.any { (it.precipProb ?: 0.0) >= 20 }
     val colW = w / max(hours.size, 1)
     Row(GlanceModifier.fillMaxWidth().clickable(Widgets.open(ctx, "verlauf"))) {
-        hours.forEachIndexed { i, hour -> HourColumn(ctx, m, hour, i == 0, theme, colW, wind, anyRain) }
+        hours.forEachIndexed { i, hour -> HourColumn(ctx, m, hour, i == 0, theme, colW, wind, anyRain, compact) }
     }
 }
 
 @Composable
-private fun RowScope.HourColumn(ctx: Context, m: WeatherModel, hour: HourPoint, first: Boolean, theme: SkyTheme, colW: Float, wind: Boolean, anyRain: Boolean) {
-    var mod = GlanceModifier.defaultWeight().padding(vertical = 3.dp)
+private fun RowScope.HourColumn(ctx: Context, m: WeatherModel, hour: HourPoint, first: Boolean, theme: SkyTheme, colW: Float, wind: Boolean, anyRain: Boolean, compact: Boolean) {
+    var mod = GlanceModifier.defaultWeight().padding(vertical = if (compact) 2.dp else 3.dp)
     if (first) mod = mod.background(ImageProvider(theme.glassSmall))
     Column(mod, horizontalAlignment = Alignment.CenterHorizontally) {
         val label = if (first) "Jetzt" else Format.time(hour.time)
         T(label, TextFit.sp(ctx, label, colW - 2, 10f, 0.8f, bold = true), theme.text(0.85f), bold = true)
-        Spacer(GlanceModifier.height(2.dp))
-        Box(GlanceModifier.height(19.dp), contentAlignment = Alignment.Center) { Glyph(ctx, hour.code, hour.isDay, 16f, theme) }
+        if (!compact) Spacer(GlanceModifier.height(2.dp))
+        Box(GlanceModifier.height(if (compact) 16.dp else 19.dp), contentAlignment = Alignment.Center) {
+            Glyph(ctx, hour.code, hour.isDay, if (compact) 15f else 16f, theme)
+        }
         if (anyRain) {
             val p = hour.precipProb ?: 0.0
             T(Format.percent(p), 9f, if (p >= 20) ColorProvider(Color(theme.rain)) else ColorProvider(Color.Transparent), bold = true)
         }
-        Spacer(GlanceModifier.height(2.dp))
-        val temp = Format.temp(hour.temperature)
-        T(temp, TextFit.sp(ctx, temp, colW - 2, 15f, 0.75f), theme.text())
+        if (!compact) Spacer(GlanceModifier.height(2.dp))
+        val temp = deg(hour.temperature)
+        T(temp, TextFit.sp(ctx, temp, colW - 2, if (compact) 13f else 15f, 0.75f), theme.text())
         if (wind) {
             Spacer(GlanceModifier.height(2.dp))
             val v = Format.windValue(hour.wind, m.windUnit)
@@ -459,7 +468,7 @@ private fun ColumnScope.DayList(ctx: Context, m: WeatherModel, theme: SkyTheme, 
                     if (p != null && p >= 20) T(Format.percent(p), 9f, ColorProvider(Color(theme.rain)), bold = true)
                 }
                 Spacer(GlanceModifier.width(6.dp))
-                T(Format.temp(day.tMin), 14f, theme.text(0.7f), modifier = GlanceModifier.width(numW.dp), align = TextAlign.End)
+                T(deg(day.tMin), 14f, theme.text(0.7f), modifier = GlanceModifier.width(numW.dp), align = TextAlign.End)
                 Spacer(GlanceModifier.width(6.dp))
                 Bmp(
                     WidgetArt.temperatureBar(ctx, day.tMin, day.tMax, lo, hi, if (i == 0) m.now.temperature else null, barW, 5f, theme.track,
@@ -467,7 +476,7 @@ private fun ColumnScope.DayList(ctx: Context, m: WeatherModel, theme: SkyTheme, 
                     barW, 8f,
                 )
                 Spacer(GlanceModifier.width(6.dp))
-                T(Format.temp(day.tMax), 14f, theme.text(), modifier = GlanceModifier.width(numW.dp), align = TextAlign.End)
+                T(deg(day.tMax), 14f, theme.text(), modifier = GlanceModifier.width(numW.dp), align = TextAlign.End)
             }
         }
     }
@@ -525,8 +534,8 @@ private fun ColumnScope.SmallWeather(ctx: Context, m: WeatherModel, theme: SkyTh
                 )
                 Spacer(GlanceModifier.height(2.dp))
                 Row(GlanceModifier.fillMaxWidth()) {
-                    T("T:${Format.temp(today.tMin)}", storySp, theme.text(), modifier = GlanceModifier.defaultWeight())
-                    T("H:${Format.temp(today.tMax)}", storySp, theme.text())
+                    T("T:${deg(today.tMin)}", storySp, theme.text(), modifier = GlanceModifier.defaultWeight())
+                    T("H:${deg(today.tMax)}", storySp, theme.text())
                 }
             } else {
                 T(m.rainSummary, TextFit.sp(ctx, m.rainSummary, cw, storySp, 0.8f), theme.text())
@@ -535,12 +544,29 @@ private fun ColumnScope.SmallWeather(ctx: Context, m: WeatherModel, theme: SkyTh
     }
 }
 
-/** Place, temperature and sky on the left; the two-hour story in a glass panel on the right; hours below. */
+/**
+ * The temperature curve ([CurveMedium]); for the focus on wind, sun or pollen (or little width) the older layout: place and
+ * temperature on the left, the story in a glass panel on the right, hours below.
+ */
 @Composable
 private fun ColumnScope.MediumWeather(ctx: Context, m: WeatherModel, theme: SkyTheme, cw: Float, ch: Float) {
+    if ((m.focus == WidgetFocus.AUTOMATIC || m.focus == WidgetFocus.RAIN) && cw >= 270 && ch >= curveMinHeight(ctx) && m.curveHours.size > 9) {
+        CurveMedium(ctx, m, theme, cw, ch)
+        return
+    }
     val fs = ctx.resources.configuration.fontScale
     val hoursH = hourRowHeight(ctx, m, wind = false)
     val showHours = ch - hoursH - 6 >= 64
+    if (!showHours) {
+        // Too low for the full row: shrink header and hours before giving up on the hours.
+        val minTop = lineDp(ctx, 12f) + 24f * LINE_FACTOR * fs
+        val anyRain = m.hours.take(6).any { (it.precipProb ?: 0.0) >= 20 }
+        val rain = listOf(true, false).filter { !it || anyRain }.firstOrNull { ch - compactHourRowHeight(ctx, it) - 4 >= minTop }
+        if (rain != null) {
+            CompactMedium(ctx, m, theme, cw, ch - compactHourRowHeight(ctx, rain) - 4, rain)
+            return
+        }
+    }
     val topH = ch - if (showHours) hoursH + 6 else 0f
     // Left block just wide enough for place, temperature and condition; the panel takes the rest, flush right.
     val leftW = (cw * 0.38f).coerceIn(112f, 150f)
@@ -574,6 +600,158 @@ private fun ColumnScope.MediumWeather(ctx: Context, m: WeatherModel, theme: SkyT
         Spacer(GlanceModifier.defaultWeight())
         HourRow(ctx, m, theme, cw, wind = false)
     }
+}
+
+private const val CURVE_MIN = 40f
+
+private fun curveMinHeight(ctx: Context) = lineDp(ctx, 12f) + CURVE_MIN + lineDp(ctx, 11f)
+
+/** Sunrises and sunsets within the curve, in hours from now (the first interval is a part of an hour). */
+private fun sunMarks(m: WeatherModel): List<WidgetArt.SunMark> {
+    val times = m.curveHours.mapIndexed { i, h -> if (i == 0) m.date else m.instant(h.time) ?: return emptyList() }
+    return m.days.take(2).flatMap { listOf(it.sunrise to true, it.sunset to false) }.mapNotNull { (iso, rises) ->
+        val at = m.instant(iso) ?: return@mapNotNull null
+        val i = times.indexOfLast { it <= at }
+        if (i < 0 || i >= times.lastIndex) return@mapNotNull null
+        val part = Duration.between(times[i], at).toMillis().toFloat() / max(Duration.between(times[i], times[i + 1]).toMillis(), 1L)
+        WidgetArt.SunMark(i + part, rises, (if (rises) "↑ " else "↓ ") + m.clock(iso))
+    }
+}
+
+/** Next sun event for the headline when it lies beyond the visible part of the curve. */
+private fun nextSun(m: WeatherModel): String? = m.days.take(2).flatMap { listOf(it.sunrise to "↑", it.sunset to "↓") }
+    .firstOrNull { (iso, _) -> m.instant(iso)?.let { it > m.date } == true }?.let { (iso, arrow) -> "$arrow ${m.clock(iso)}" }
+
+private fun curveColors(theme: SkyTheme): WidgetArt.CurveColors = if (theme.light) {
+    WidgetArt.CurveColors(theme.ink, theme.ink(0.2f), theme.ink(0.78f), theme.rain, 0xFFA9D2FF.toInt(), theme.ink, 0xFFFFFFFF.toInt())
+} else {
+    WidgetArt.CurveColors(theme.ink, theme.ink(0.34f), 0x66000000, theme.rain, theme.rain, theme.ink, theme.ink)
+}
+
+/**
+ * Medium: place, temperature and condition on the left; on the right the next hours as a temperature curve with
+ * night, sunrise / sunset and rain in it, times and wind below. Low widgets drop the wind, then the condition.
+ */
+@Composable
+private fun CurveMedium(ctx: Context, m: WeatherModel, theme: SkyTheme, cw: Float, ch: Float) {
+    val fs = ctx.resources.configuration.fontScale
+    val leftW = (cw * 0.34f).coerceIn(104f, 150f)
+    val rightW = cw - leftW - 12
+    val titleSp = 16f
+    val line = lineDp(ctx, 12f)
+    val room = ch - lineDp(ctx, titleSp)
+    val minTemp = 32f * LINE_FACTOR * fs
+    val showHighLow = room - line >= minTemp
+    val showLabel = room - 2 * line >= minTemp
+    val tempH = room - (if (showHighLow) line else 0f) - (if (showLabel) line else 0f)
+    val glyph = (tempH * 0.42f).coerceIn(20f, 32f)
+    val temp = deg(m.now.temperature)
+    val tempSp = TextFit.sp(ctx, temp, leftW - glyph - 8, (tempH / (LINE_FACTOR * fs)).coerceIn(20f, 48f), 0.5f, bold = true)
+
+    Row(GlanceModifier.fillMaxSize()) {
+        Column(GlanceModifier.width(leftW.dp).height(ch.dp)) {
+            PlaceTitle(ctx, m.place, m.cycles, m.fetchedAt, m.zoneId, theme, leftW, titleSp, caps = false)
+            Row(GlanceModifier.defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+                T(temp, tempSp, theme.text())
+                Spacer(GlanceModifier.width(7.dp))
+                Glyph(ctx, m.now.code, m.now.isDay, glyph, theme)
+            }
+            if (showLabel) {
+                val text = WMO.label(m.now.code, m.now.isDay)
+                T(text, TextFit.sp(ctx, text, leftW, 12f, 0.65f, bold = true), theme.text())
+            }
+            if (showHighLow) highLow(m.today)?.let { T(it, TextFit.sp(ctx, it, leftW, 12f, 0.8f), theme.text(0.85f)) }
+        }
+        Spacer(GlanceModifier.width(12.dp))
+        Column(GlanceModifier.width(rightW.dp).height(ch.dp)) { CurvePanel(ctx, m, theme, rightW, ch) }
+    }
+}
+
+@Composable
+private fun CurvePanel(ctx: Context, m: WeatherModel, theme: SkyTheme, w: Float, ch: Float) {
+    val headH = lineDp(ctx, 12f)
+    val rowH = lineDp(ctx, 11f)
+    val showWind = ch - headH - 2 * rowH >= 50
+    val chartH = ch - headH - rowH - (if (showWind) rowH else 0f) - 2
+    val columns = List(WidgetArt.CURVE_LABELS) { m.curveHours[it * WidgetArt.CURVE_STEP] }
+    val colW = w / columns.size
+    // Marks right of the last column would be cut off: only those with room for their area count.
+    val marks = sunMarks(m).filter { it.hour <= 10.4f }
+
+    val rain = m.outlook?.takeIf { it.isWet }?.headline ?: m.rainSummary
+    val sun = if (marks.isEmpty()) nextSun(m) else null
+    val full = if (sun != null) "$rain · $sun" else rain
+    val textW = w - 16
+    val head = if (TextFit.fits(ctx, full, textW, 12f, bold = true)) full else rain
+    Row(GlanceModifier.fillMaxWidth().height(headH.dp).clickable(Widgets.open(ctx, "radar")), horizontalAlignment = Alignment.End, verticalAlignment = Alignment.CenterVertically) {
+        Sym(ctx, if (m.outlook?.isWet == true && m.outlook.snow) WidgetArt.Symbol.SNOWFLAKE else WidgetArt.Symbol.UMBRELLA, 12f, theme.rain)
+        Spacer(GlanceModifier.width(4.dp))
+        T(head, TextFit.sp(ctx, head, textW, 12f, 0.75f, bold = true), theme.text())
+    }
+    Column(GlanceModifier.fillMaxWidth().clickable(Widgets.open(ctx, "verlauf"))) {
+        Bmp(
+            WidgetArt.dayCurve(
+                ctx, m.curveHours.map { it.temperature }, m.curveHours.map { it.precipMm }, columns.map { deg(it.temperature) },
+                m.now.isDay, marks, w, chartH, curveColors(theme),
+            ),
+            w, chartH, "Temperaturverlauf der nächsten Stunden",
+        )
+        Spacer(GlanceModifier.height(2.dp))
+        Row(GlanceModifier.fillMaxWidth()) {
+            columns.forEachIndexed { i, hour ->
+                val label = if (i == 0) "Jetzt" else Format.time(hour.time)
+                T(label, TextFit.sp(ctx, label, colW - 2, 11f, 0.75f), theme.text(0.85f), modifier = GlanceModifier.defaultWeight(), align = TextAlign.Center)
+            }
+        }
+        if (showWind) {
+            Row(GlanceModifier.fillMaxWidth()) {
+                columns.forEachIndexed { i, hour ->
+                    val icon = if (i == 0) 13f else 0f
+                    val value = Format.windValue(hour.wind, m.windUnit)
+                    val gusts = hour.gusts?.takeIf { it >= hour.wind + 15 }?.let { "$value (${Format.windValue(it, m.windUnit)})" }
+                    val text = gusts?.takeIf { TextFit.fits(ctx, it, colW - icon - 3, 11f, bold = true) } ?: value
+                    Row(GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
+                        if (i == 0) {
+                            Sym(ctx, WidgetArt.Symbol.WIND, 11f, theme.ink)
+                            Spacer(GlanceModifier.width(2.dp))
+                        }
+                        T(text, 11f, theme.text())
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Medium for low widgets: temperature, symbol and high/low side by side ([topH] high), compact hours below. */
+@Composable
+private fun ColumnScope.CompactMedium(ctx: Context, m: WeatherModel, theme: SkyTheme, cw: Float, topH: Float, rain: Boolean) {
+    val fs = ctx.resources.configuration.fontScale
+    val leftW = (cw * 0.38f).coerceIn(112f, 150f)
+    val tempSp = ((topH - lineDp(ctx, 12f)) / (LINE_FACTOR * fs)).coerceIn(20f, 40f)
+    val glyph = 18f
+    val range = m.today?.let { listOf("H:${deg(it.tMax)}", "T:${deg(it.tMin)}") }.orEmpty()
+    val rangeW = range.maxOfOrNull { TextFit.widthDp(ctx, it, 10f) }?.plus(2) ?: 0f
+    val showRange = range.isNotEmpty() && topH - lineDp(ctx, 12f) >= 2 * lineDp(ctx, 10f)
+    val tempMax = leftW - glyph - 5 - if (showRange) rangeW + 6 else 0f
+    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Column(GlanceModifier.width(leftW.dp)) {
+            ModelTitle(ctx, m, theme, leftW)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                HeroTemperature(ctx, m.now.temperature, tempSp, tempMax, theme)
+                Spacer(GlanceModifier.width(5.dp))
+                Glyph(ctx, m.now.code, m.now.isDay, glyph, theme)
+                if (showRange) {
+                    Spacer(GlanceModifier.width(6.dp))
+                    Column { range.forEach { T(it, 10f, theme.text(0.85f)) } }
+                }
+            }
+        }
+        Spacer(GlanceModifier.width(10.dp))
+        StoryPanel(ctx, m, theme, cw - leftW - 10, topH, barMax = 22f, axis = false, amount = false, lines = 3)
+    }
+    Spacer(GlanceModifier.defaultWeight())
+    HourRow(ctx, m, theme, cw, wind = false, compact = true, rain = rain)
 }
 
 /** Header, story panel, hours with wind and the day list — reduced step by step until it fits. */
@@ -624,7 +802,7 @@ private fun LargeHeader(ctx: Context, m: WeatherModel, theme: SkyTheme, cw: Floa
             ModelTitle(ctx, m, theme, leftW)
             HeroTemperature(ctx, m.now.temperature, tempSp, leftW, theme)
             val feels = m.now.feelsLike
-            val text = if (kotlin.math.abs(feels - m.now.temperature) >= 1) "Gefühlt ${Format.temp(feels)}" else " "
+            val text = if (kotlin.math.abs(feels - m.now.temperature) >= 1) "Gefühlt ${deg(feels)}" else " "
             if (!compact) T(text, 12f, theme.text(0.85f))
         }
         Spacer(GlanceModifier.defaultWeight())

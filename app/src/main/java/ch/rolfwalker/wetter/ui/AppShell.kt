@@ -249,8 +249,8 @@ private fun ShellContent(ui: UiState, rail: Boolean, onLocate: () -> Unit) {
                 Column(
                     Modifier
                         .onSizeChanged { collapsibleHeight = it.height.toFloat() }
-                        .padding(top = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(top = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     PlaceSearchField(onSelect = { store.select(it) }, showFavoriteStar = true)
                     if (ui.section.isPlaceBound) PlaceBadge()
@@ -275,7 +275,7 @@ private fun Header(onLocate: () -> Unit, collapsible: @Composable () -> Unit, of
             .fillMaxWidth()
             .statusBarsPadding()
             .padding(horizontal = 16.dp)
-            .padding(top = 6.dp, bottom = 8.dp),
+            .padding(top = 2.dp, bottom = 4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
@@ -295,8 +295,8 @@ private fun Header(onLocate: () -> Unit, collapsible: @Composable () -> Unit, of
                 }
                 Text(
                     "Schweiz & Welt",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     modifier = Modifier.semantics { heading() },
                 )
@@ -325,6 +325,7 @@ private fun BarButton(busy: Boolean, label: String, onClick: () -> Unit, icon: @
     FilledTonalIconButton(
         onClick = onClick,
         enabled = !busy,
+        modifier = Modifier.size(40.dp),
         colors = IconButtonDefaults.filledTonalIconButtonColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurface,

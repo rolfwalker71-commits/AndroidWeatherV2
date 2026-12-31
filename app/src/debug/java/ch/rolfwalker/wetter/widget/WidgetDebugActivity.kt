@@ -26,7 +26,8 @@ import java.io.File
  * - `--es pin <weather_small|weather_medium|weather_large|moon|lock_rect|lock_circle>`: ask the launcher to pin it.
  * - `--ez refresh true`: re-render all widgets; `--ez fetch true`: fetch now.
  * - `--es fav "Name,lat,lon"`: add a favourite.
- * - `--ez snap true [--es focus WIND] [--es mode cycle]`: fetch, then render every widget at several sizes into
+ * - `--ez snap true [--es focus WIND] [--es mode cycle] [--es place "Name,lat,lon"] [--ez sky true]
+ *   [--es only weather_360x164,weather_353x115]`: fetch, then render every widget at several sizes into
  *   PNGs under files/snaps (offscreen, no launcher needed).
  */
 class WidgetDebugActivity : Activity() {
@@ -55,7 +56,13 @@ class WidgetDebugActivity : Activity() {
         if (intent.getBooleanExtra("snap", false)) {
             val focus = intent.getStringExtra("focus") ?: WidgetFocus.AUTOMATIC.name
             val mode = intent.getStringExtra("mode") ?: WidgetConf.MODE_OWN
-            WidgetConfStore.debugOverride = WidgetConf(mode = mode, focus = focus)
+            val at = intent.getStringExtra("place")?.split(",")?.takeIf { it.size == 3 }
+            WidgetConfStore.debugOverride = if (at != null) {
+                WidgetConf(mode = WidgetConf.MODE_FAV, focus = focus, favName = at[0], favLat = at[1].toDouble(), favLon = at[2].toDouble())
+            } else {
+                WidgetConf(mode = mode, focus = focus)
+            }
+            if (intent.hasExtra("sky")) ch.rolfwalker.wetter.core.store.Preferences.widgetSkyColor = intent.getBooleanExtra("sky", false)
             Widgets.scope.launch {
                 try {
                     snap(focus)
@@ -86,14 +93,16 @@ class WidgetDebugActivity : Activity() {
             Triple("weather", WeatherMediumWidget(), listOf(
                 DpSize(110.dp, 110.dp), DpSize(170.dp, 170.dp), DpSize(250.dp, 110.dp), DpSize(330.dp, 180.dp),
                 DpSize(250.dp, 260.dp), DpSize(330.dp, 380.dp), DpSize(330.dp, 440.dp),
-                DpSize(353.dp, 115.dp), DpSize(353.dp, 190.dp), DpSize(353.dp, 265.dp), DpSize(353.dp, 340.dp),
+                DpSize(353.dp, 115.dp), DpSize(360.dp, 150.dp), DpSize(360.dp, 164.dp), DpSize(378.dp, 173.dp), DpSize(353.dp, 190.dp), DpSize(353.dp, 265.dp), DpSize(353.dp, 340.dp),
             )),
             Triple("moon", MoonWidget(), listOf(DpSize(110.dp, 110.dp), DpSize(170.dp, 170.dp), DpSize(330.dp, 160.dp), DpSize(330.dp, 380.dp), DpSize(250.dp, 260.dp))),
             Triple("lockrect", LockRectWidget(), listOf(DpSize(180.dp, 60.dp), DpSize(250.dp, 70.dp))),
             Triple("lockcircle", LockCircleWidget(), listOf(DpSize(60.dp, 60.dp), DpSize(80.dp, 80.dp))),
         )
+        val only = intent.getStringExtra("only")?.split(",")
         for ((name, widget, sizes) in jobs) {
             for (size in sizes) {
+                if (only != null && "${name}_${size.width.value.toInt()}x${size.height.value.toInt()}" !in only) continue
                 val rv = widget.compose(this, size = size)
                 val density = resources.displayMetrics.density
                 val w = (size.width.value * density).toInt()
